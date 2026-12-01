@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+*.log
+.DS_Store
+mobile/android/
+mobile/ios/
+# gerados por npm run build / npm run vendor
+public/index.html
+public/admin.html
+public/sw.js
+public/manifest.webmanifest
+public/vendor/

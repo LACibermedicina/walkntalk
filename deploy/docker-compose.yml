@@ -1,0 +1,19 @@
+# Walk n' Talk · um serviço por ambiente (o atualizador copia este arquivo para /opt/walkntalk e /opt/walkntalk-teste)
+# Variáveis: .env (porta, prefixo, cookie), .env.gerado (admin inicial) e .env.segredos (chaves de API)
+services:
+  app:
+    image: walkntalk:${AMBIENTE}
+    restart: unless-stopped
+    env_file: [.env, .env.gerado, .env.segredos]
+    environment:
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:${PORT}:${PORT}"
+    volumes:
+      - dados:/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+volumes:
+  dados:

@@ -1,0 +1,20 @@
+{
+  "name": "walkntalk-mobile",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Casca nativa (Capacitor) do Walk n' Talk para Google Play e App Store. O conteúdo vem de https://walkntalk.m3d.pro.",
+  "scripts": {
+    "versao": "node -e \"const v=require('../package.json').version;const f='package.json';const p=require('./'+f);p.version=v;require('fs').writeFileSync(f,JSON.stringify(p,null,2)+'\\n');console.log('versão',v)\"",
+    "android": "npm run versao && npx cap add android && npx cap sync android && npx cap open android",
+    "ios": "npm run versao && npx cap add ios && npx cap sync ios && npx cap open ios",
+    "sync": "npm run versao && npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  }
+}

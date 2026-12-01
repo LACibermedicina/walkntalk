@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk n' Talk · Administração</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* Walk n' Talk · painel de administração: mesma linguagem visual do app, densidade de ferramenta de trabalho */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f0e13);--ink:light-dark(#16141c,#f1eff6);--mute:light-dark(#5c5868,#aaa5b8);--line:light-dark(#e7e5ec,#2a2833);--surf:light-dark(#f6f5f8,#17161d);--surf2:light-dark(#eeecf2,#201f27);--ac:#6b4cf5;--ac-soft:color-mix(in oklab,var(--ac) 11%,var(--bg));--ok:light-dark(#11784a,#41d08b);--bad:light-dark(#bf2238,#ff7485);--warn:light-dark(#9a5200,#ffb65c);--fd:'Plus Jakarta Sans',Inter,system-ui,sans-serif;--ft:Inter,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--ft);overflow-x:clip}
+h1,h2,h3{font-family:var(--fd);margin:0;letter-spacing:-.01em}
+h1{font-size:26px}h2{font-size:19px}h3{font-size:15px}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid color-mix(in oklab,var(--ac) 70%,var(--ink));outline-offset:2px;border-radius:8px}
+.app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100%}
+aside{background:var(--surf);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 14px;font:800 17px var(--fd)}
+.brand img{width:34px;height:34px;border-radius:10px}
+.brand small{display:block;font:500 12px var(--ft);color:var(--mute)}
+nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;text-decoration:none;color:var(--mute);font-weight:650;min-height:44px}
+nav a:hover{background:var(--surf2);color:var(--ink)}
+nav a[aria-current=page]{background:var(--ac-soft);color:color-mix(in oklab,var(--ac) 80%,var(--ink))}
+.foot{margin-top:auto;display:grid;gap:8px;font-size:13px;color:var(--mute);padding:8px}
+main{padding:clamp(16px,3vw,32px);max-width:1200px;width:100%}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.head p{color:var(--mute);font-size:14px;margin:4px 0 0}
+.card{border:1px solid var(--line);border-radius:18px;padding:18px;background:var(--bg)}
+.grid{display:grid;gap:16px;align-content:start}
+.g2>label,.grid>label{align-self:start}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{padding:14px;border-radius:14px;background:var(--surf);border:1px solid var(--line)}
+.tile b{display:block;font:800 26px var(--fd)}
+.tile span{font-size:13px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:650;white-space:nowrap;text-decoration:none}
+.btn:hover{border-color:color-mix(in oklab,var(--ac) 40%,var(--line));background:var(--surf)}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.sm{min-height:34px;padding:5px 10px;font-size:13px;border-radius:10px}
+.btn.danger{color:var(--bad)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.between{justify-content:space-between}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=url],select,textarea{min-height:40px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:15px;width:100%}
+textarea{min-height:70px}
+label{font-weight:650;font-size:13px;display:grid;gap:4px}
+.muted{color:var(--mute)}.small{font-size:13px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--mute);font-weight:700;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--surf);white-space:nowrap}
+.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}.chip.ac{color:var(--ac)}
+.tg{position:relative;width:46px;height:26px;border-radius:99px;background:var(--surf2);border:1px solid var(--line);cursor:pointer;flex:none}
+.tg::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.tg[aria-checked=true]{background:var(--ac);border-color:var(--ac)}.tg[aria-checked=true]::after{transform:translateX(20px)}
+.sw{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:140px;padding-top:10px}
+.bars i{flex:1;background:var(--ac);border-radius:4px 4px 0 0;min-height:2px;position:relative}
+.bars i.v{background:#e2632a}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;z-index:50;max-width:92vw}
+.login{max-width:380px;margin:12vh auto;padding:24px}
+.stage-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surf)}
+.stage-row .full{grid-column:1/-1}
+.err{color:var(--bad);font-weight:600;font-size:14px;min-height:1.2em}
+.pw{font:700 16px ui-monospace,Menlo,monospace;background:var(--surf);padding:6px 10px;border-radius:8px;user-select:all}
+.menu{display:none}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px}nav{display:flex;overflow-x:auto;gap:4px;scrollbar-width:none}nav a{white-space:nowrap;flex:none}.foot{display:flex;flex-direction:row;align-items:center;margin:4px 0 0;padding:4px 0 0}.foot>span{display:none}.brand{padding-bottom:8px}.g2{grid-template-columns:minmax(0,1fr)}.stage-row{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table.stack thead{display:none}table.stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}table.stack td{border:0;padding:3px 0;display:flex;justify-content:space-between;gap:10px}table.stack td::before{content:attr(data-l);font-weight:700;color:var(--mute);font-size:12px}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+{
+'use strict';
+const VERSION = '__VERSION__';
+const BASE = location.pathname.replace(/admin(\.html)?\/?$/, '').replace(/\/$/, '');
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LANGS = { en: 'Inglês', es: 'Espanhol', it: 'Italiano', de: 'Alemão', zh: 'Chinês', gn: 'Guarani' };
+const GOALS = { career: 'Carreira', travel: 'Viagens', daily: 'Cotidiano', interviews: 'Entrevistas', health: 'Saúde' };
+const PH = { en: 'th dh ae ih r h uh fin dl schwa', es: 'rr x vow ti ll lfin bv', it: 'gem gli gn z vfin r', de: 'ich ach ue oe r long fin z', zh: 't1 t2 t3 t4 retro asp alv ue nasal', gn: 'puso y nasal stress mb ch' };
+const ROLE = { admin: 'Administrador', professor: 'Professor', aluno: 'Aluno' };
+let me = null, view = 'painel', cache = {};
+async function api(method, path, data) {
+  const r = await fetch(BASE + path, { method, credentials: 'same-origin', headers: data ? { 'Content-Type': 'application/json' } : {}, body: data ? JSON.stringify(data) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Falha'), { status: r.status });
+  return j;
+}
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+const when = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+
+function shell(content) {
+  const items = me.role === 'admin'
+    ? [['painel', 'Painel'], ['usuarios', 'Usuários'], ['turmas', 'Turmas'], ['acompanhamento', 'Acompanhamento'], ['conteudo', 'Conteúdo'], ['config', 'Configurações'], ['integracoes', 'Integrações e uso'], ['conta', 'Minha conta']]
+    : [['acompanhamento', 'Minhas turmas'], ['conta', 'Minha conta']];
+  $('#root').innerHTML = `<div class="app"><aside><div class="brand"><img src="${BASE}/icons/icon-192.png" alt=""><span>Walk n' Talk<small>Administração · v${VERSION}</small></span></div>
+    <nav aria-label="Seções">${items.map(([k, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+    <div class="foot"><span>${esc(me.name)}<br>${esc(me.email)}</span><a class="btn sm" href="${BASE}/">Abrir o app</a><button class="btn sm" data-a="logout">Sair</button></div></aside>
+    <main id="main" tabindex="-1">${content}</main></div>`;
+}
+function loginView(err = '') {
+  $('#root').innerHTML = `<main><form class="card login grid" id="login"><div class="row"><img src="${BASE}/icons/icon-192.png" alt="" width="44" height="44" style="border-radius:12px"><div><h1>Walk n' Talk</h1><p class="muted small" style="margin:0">Painel de administração e professores</p></div></div>
+    <label>E-mail<input type="email" id="em" autocomplete="email" required></label><label>Senha<input type="password" id="pw" autocomplete="current-password" required></label>
+    <div class="err" role="alert">${esc(err)}</div><button class="btn pri" type="submit">Entrar</button><a class="small muted" href="${BASE}/">Voltar ao app</a></form></main>`;
+  $('#em').focus();
+}
+
+// ---------------------------------------------------------------- telas
+const V = {};
+V.painel = async () => {
+  const s = await api('GET', '/api/admin/stats'); const mx = Math.max(1, ...s.days.map(d => Math.max(d.ai, d.voiceMin)));
+  return `<div class="head"><div><h1>Painel</h1><p>Visão geral do Walk n' Talk.</p></div><a class="btn" href="${BASE}/api/admin/export.csv">Exportar alunos (CSV)</a></div>
+  <div class="tiles"><div class="tile"><b>${s.users}</b><span>contas</span></div><div class="tile"><b>${s.active7d}</b><span>ativas em 7 dias</span></div><div class="tile"><b>${s.byRole.aluno}</b><span>alunos</span></div><div class="tile"><b>${s.byRole.professor}</b><span>professores</span></div><div class="tile"><b>${s.turmas}</b><span>turmas</span></div><div class="tile"><b>${s.liveCalls}</b><span>chamadas de voz agora</span></div></div>
+  <div class="grid g2" style="margin-top:16px"><section class="card"><h2>Uso nos últimos 30 dias</h2><div class="legend" style="margin-top:6px"><span><i style="background:var(--ac)"></i>pedidos à IA</span><span><i style="background:#e2632a"></i>minutos de voz</span></div>
+    <div class="bars" role="img" aria-label="Uso diário">${s.days.length ? s.days.map(d => `<i style="height:${d.ai / mx * 100}%" title="${d.day}: ${d.ai} IA"></i><i class="v" style="height:${d.voiceMin / mx * 100}%" title="${d.day}: ${d.voiceMin} min de voz"></i>`).join('') : '<span class="muted small">Sem uso registrado ainda.</span>'}</div></section>
+  <section class="card"><h2>Integrações</h2>${intRows(s.integrations)}<p class="small muted">As chaves ficam no arquivo .env do servidor. Conteúdo próprio da escola: ${s.customStages} etapa(s).</p></section></div>`;
+};
+const intRows = i => `<div>${[['IA (Claude)', i.ai, i.aiModel + ' · voz ' + i.voiceModel], ['Agora (voz e vídeo)', i.agora, i.customerAuth ? 'REST por Customer ID' : 'REST por token do certificado'], ['Azure Speech (vozes nativas)', i.azure, i.azure ? 'ativo' : 'usando presets da Agora']].map(([n, on, d]) => `<div class="sw"><span><b>${n}</b><br><span class="small muted">${esc(d)}</span></span><span class="chip ${on ? 'ok' : 'bad'}">${on ? 'configurado' : 'não configurado'}</span></div>`).join('')}</div>`;
+
+V.usuarios = async () => {
+  const [{ users }, { turmas }] = await Promise.all([api('GET', '/api/admin/users?q=' + encodeURIComponent(cache.q || '')), api('GET', '/api/admin/turmas')]); cache.turmas = turmas;
+  return `<div class="head"><div><h1>Usuários</h1><p>${users.length} conta(s). Alunos também podem se cadastrar pelo app, conforme as configurações.</p></div></div>
+  <section class="card grid"><h2>Nova conta</h2><form class="grid g2" id="newuser"><label>Nome<input type="text" id="nu-name" required></label><label>E-mail<input type="email" id="nu-email" required></label>
+    <label>Papel<select id="nu-role">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}" ${k === 'aluno' ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label>Turma<select id="nu-turma"><option value="">Nenhuma</option>${turmas.map(t => `<option>${esc(t.code)}</option>`).join('')}</select></label>
+    <div class="row"><button class="btn pri" type="submit">Criar conta</button><span class="small muted">Uma senha temporária será mostrada para você entregar à pessoa.</span></div></form><div id="nu-out"></div></section>
+  <section class="card" style="margin-top:16px"><div class="row between"><h2>Contas</h2><form id="search" class="row"><input type="text" id="q" placeholder="Buscar nome ou e-mail" value="${esc(cache.q || '')}" aria-label="Buscar" style="width:220px"><button class="btn sm">Buscar</button></form></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Nome</th><th>Papel</th><th>Turmas</th><th>Progresso</th><th>Último acesso</th><th>Ativo</th><th></th></tr></thead><tbody>
+  ${users.map(u => { const sm = Object.entries(u.summary || {}).map(([l, x]) => `${l.toUpperCase()} ${x.validated} etapas${x.avg != null ? ' · ' + x.avg + '%' : ''}`).join('<br>') || '—';
+    return `<tr data-id="${u.id}"><td data-l="Nome"><b>${esc(u.name)}</b><br><span class="small muted">${esc(u.email)}</span></td>
+    <td data-l="Papel"><select data-f="role" aria-label="Papel de ${esc(u.name)}">${Object.entries(ROLE).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+    <td data-l="Turmas"><input type="text" data-f="turmas" value="${esc((u.turmas || []).join(' '))}" aria-label="Turmas de ${esc(u.name)}" placeholder="códigos" style="min-width:110px"></td>
+    <td data-l="Progresso" class="small">${sm}</td><td data-l="Último acesso" class="small">${when(u.lastSeen)}</td>
+    <td data-l="Ativo"><button class="tg" role="switch" aria-checked="${u.active}" data-f="active" aria-label="Conta ativa"></button></td>
+    <td data-l=""><div class="row"><button class="btn sm" data-a="reset">Nova senha</button><button class="btn sm danger" data-a="deluser">Excluir</button></div></td></tr>`; }).join('')}
+  </tbody></table></div></section>`;
+};
+V.turmas = async () => {
+  const [{ turmas }, { users }] = await Promise.all([api('GET', '/api/admin/turmas'), api('GET', '/api/admin/users')]);
+  const profs = users.filter(u => u.role !== 'aluno');
+  return `<div class="head"><div><h1>Turmas</h1><p>O código da turma liga alunos, professor, sala de vídeo e chat.</p></div></div>
+  <section class="card"><h2>Nova turma</h2><form class="grid g2" id="newturma" style="margin-top:10px"><label>Nome<input type="text" id="nt-name" placeholder="Inglês para saúde — noite" required></label><label>Código (opcional)<input type="text" id="nt-code" placeholder="gerado se vazio" maxlength="24"></label>
+    <label>Idioma<select id="nt-lang">${Object.entries(LANGS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label><label>Professor<select id="nt-prof"><option value="">A definir</option>${profs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+    <div><button class="btn pri" type="submit">Criar turma</button></div></form></section>
+  <div class="grid g2" style="margin-top:16px">${turmas.map(t => `<section class="card grid" data-code="${esc(t.code)}"><div class="row between"><h2>${esc(t.name)}</h2><span class="chip ac">${esc(t.code)}</span></div>
+    <div class="small muted">${LANGS[t.lang] || t.lang} · ${t.students} aluno(s)</div>
+    <label>Professor<select data-f="teacherId"><option value="">A definir</option>${profs.map(p => `<option value="${p.id}" ${t.teacherId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <div class="row between"><span class="row small"><button class="tg" role="switch" aria-checked="${t.active}" data-f="active" aria-label="Turma ativa"></button> ativa</span><button class="btn sm danger" data-a="delturma">Excluir turma</button></div></section>`).join('') || '<p class="muted">Nenhuma turma ainda.</p>'}</div>`;
+};
+V.acompanhamento = async () => {
+  const { turmas } = await api('GET', '/api/teacher/overview');
+  return `<div class="head"><div><h1>${me.role === 'admin' ? 'Acompanhamento das turmas' : 'Minhas turmas'}</h1><p>Progresso por aluno, no idioma da turma. Os sons mais frágeis orientam a aula ao vivo.</p></div></div>
+  ${turmas.map(t => `<section class="card" style="margin-bottom:16px"><div class="row between"><h2>${esc(t.name)}</h2><span class="chip ac">${esc(t.code)} · ${LANGS[t.lang]}</span></div>
+    ${t.students.length ? `<div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Aluno</th><th class="num">Etapas validadas</th><th class="num">Tentativas</th><th class="num">Média recente</th><th>Sons mais frágeis</th><th>Última prática</th></tr></thead><tbody>
+    ${t.students.map(s => `<tr><td data-l="Aluno"><b>${esc(s.name)}</b><br><span class="small muted">${esc(s.email)}</span></td><td class="num" data-l="Etapas">${s.progress?.validated ?? 0}</td><td class="num" data-l="Tentativas">${s.progress?.attempts ?? 0}</td><td class="num" data-l="Média">${s.progress?.avg != null ? s.progress.avg + '%' : '—'}</td>
+      <td data-l="Frágeis">${(s.progress?.weak || []).map(w => `<span class="chip ${w.s < 78 ? 'bad' : ''}">${esc(w.k)} ${w.s}%</span>`).join(' ') || '—'}</td><td class="small" data-l="Última prática">${when(s.lastPractice)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum aluno nesta turma ainda. Compartilhe o código.</p>'}</section>`).join('') || '<p class="muted">Nenhuma turma atribuída a você.</p>'}`;
+};
+V.conteudo = async () => {
+  const { content } = await api('GET', '/api/admin/content'); cache.content = content;
+  const lang = cache.cl || 'en', goal = cache.cg || 'career'; const list = (content[lang] && content[lang][goal]) || [];
+  cache.edit = list.map(x => ({ ...x }));
+  return `<div class="head"><div><h1>Conteúdo da escola</h1><p>Etapas extras de produção oral, somadas às 3 etapas base de cada objetivo. O servidor valida fonemas e palavras.</p></div></div>
+  <section class="card grid"><div class="row"><label style="width:180px">Idioma<select id="c-lang">${Object.entries(LANGS).map(([k, l]) => `<option value="${k}" ${k === lang ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label style="width:180px">Objetivo<select id="c-goal">${Object.entries(GOALS).map(([k, l]) => `<option value="${k}" ${k === goal ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+  <p class="small muted">Fonemas deste idioma: <b>${PH[lang]}</b>. Formato: <code>chave:palavra1,palavra2|chave2:palavra</code>, com palavras escritas como na frase.${lang === 'zh' ? ' No chinês, o pinyin precisa de uma sílaba por caractere.' : ''}</p>
+  <div id="stages" class="grid">${cache.edit.map((x, i) => stageRow(x, i, lang)).join('') || '<p class="muted small">Nenhuma etapa extra ainda.</p>'}</div>
+  <div class="row"><button class="btn" data-a="addstage">Adicionar etapa</button><button class="btn pri" data-a="savestages">Salvar etapas</button></div><div class="err" id="c-err" role="alert"></div></section>`;
+};
+const stageRow = (x, i, lang) => `<div class="stage-row" data-i="${i}"><label>Título<input type="text" data-k="t" value="${esc(x.t)}"></label><label>Contexto<input type="text" data-k="c" value="${esc(x.c)}"></label>
+  <label class="full">Frase-alvo<input type="text" data-k="s" value="${esc(x.s)}"></label><label class="full">Tradução<input type="text" data-k="tr" value="${esc(x.tr)}"></label>
+  <label>Fonemas<input type="text" data-k="ph" value="${esc(x.ph)}" placeholder="th:think|r:ready"></label><label>Fala do professor (opcional)<input type="text" data-k="a" value="${esc(x.a)}"></label>
+  ${lang === 'zh' ? `<label class="full">Pinyin<input type="text" data-k="py" value="${esc(x.py)}"></label>` : ''}<div class="row full"><button class="btn sm" data-a="upstage">Subir</button><button class="btn sm danger" data-a="rmstage">Remover</button></div></div>`;
+V.config = async () => {
+  const { settings: s } = await api('GET', '/api/admin/settings'); cache.settings = s;
+  const sw = (path, label, hint, on) => `<div class="sw"><span><b>${label}</b><br><span class="small muted">${hint}</span></span><button class="tg" role="switch" aria-checked="${on}" data-set="${path}" aria-label="${label}"></button></div>`;
+  return `<div class="head"><div><h1>Configurações</h1><p>Valem para todos os usuários. Recursos desligados somem do app.</p></div><button class="btn pri" data-a="savecfg">Salvar configurações</button></div>
+  <div class="grid g2"><section class="card grid"><h2>Acesso</h2>
+    <label>Cadastro de alunos<select id="cfg-reg"><option value="open" ${s.registration === 'open' ? 'selected' : ''}>Aberto</option><option value="code" ${s.registration === 'code' ? 'selected' : ''}>Só com código de turma</option><option value="closed" ${s.registration === 'closed' ? 'selected' : ''}>Fechado (a escola cria as contas)</option></select></label>
+    ${sw('guestAccess', 'Uso sem conta', 'Visitantes usam o app e a IA dentro da cota de visitante', s.guestAccess)}
+    <label>Aviso na tela inicial<textarea id="cfg-ann" maxlength="280" placeholder="Ex.: Aula ao vivo quinta às 19h">${esc(s.announcement)}</textarea></label></section>
+  <section class="card"><h2>Recursos</h2>${sw('features.ai', 'IA', 'Missões, explicações, relatórios e conversa por texto', s.features.ai)}${sw('features.voice', 'Voz ao vivo (Agora)', 'Chamada em tempo real com o professor 3D', s.features.voice)}${sw('features.video', 'Sala de vídeo (Agora)', 'Aula ao vivo com câmera e tela', s.features.video)}${sw('features.chat', 'Chat da turma', 'Mensagens em tempo real por turma', s.features.chat)}</section>
+  <section class="card grid"><h2>Cotas diárias</h2><div class="grid g2">
+    <label>IA por aluno (pedidos)<input type="number" min="0" max="10000" id="q-aiPerDay" value="${s.quotas.aiPerDay}"></label><label>Voz por aluno (minutos)<input type="number" min="0" max="10000" id="q-voiceMinPerDay" value="${s.quotas.voiceMinPerDay}"></label>
+    <label>IA por visitante<input type="number" min="0" max="10000" id="q-guestAiPerDay" value="${s.quotas.guestAiPerDay}"></label><label>Voz por visitante (min)<input type="number" min="0" max="10000" id="q-guestVoiceMinPerDay" value="${s.quotas.guestVoiceMinPerDay}"></label></div>
+    <p class="small muted">Professores têm o triplo; administradores, sem limite.</p></section>
+  <section class="card grid"><h2>Professores ao vivo</h2><p class="small muted" style="margin:0">Nome e link de sala externa por idioma (opcional). Com a Agora ativa, a sala de vídeo abre dentro do app.</p>
+    ${Object.entries(LANGS).map(([k, l]) => `<div class="grid g2"><label>${l}: nome<input type="text" id="lv-${k}-name" value="${esc(s.live?.[k]?.name || '')}"></label><label>${l}: link https<input type="url" id="lv-${k}-link" value="${esc(s.live?.[k]?.link || '')}"></label></div>`).join('')}</section></div>`;
+};
+V.integracoes = async () => {
+  const [s, u] = await Promise.all([api('GET', '/api/admin/stats'), api('GET', '/api/admin/usage')]);
+  return `<div class="head"><div><h1>Integrações e uso</h1><p>Status das chaves do servidor, testes e consumo por pessoa.</p></div></div>
+  <div class="grid g2"><section class="card grid"><h2>Integrações</h2>${intRows(s.integrations)}<div class="row"><button class="btn" data-a="test-ai">Testar IA</button><button class="btn" data-a="test-agora">Testar Agora</button></div><div id="test-out" class="small" role="status"></div></section>
+  <section class="card"><h2>Maior consumo (30 dias)</h2><div class="scroll"><table><thead><tr><th>Quem</th><th class="num">IA</th><th class="num">Voz (min)</th></tr></thead><tbody>${u.top.map(r => `<tr><td>${esc(r.who)}</td><td class="num">${r.ai}</td><td class="num">${r.voiceMin}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Sem uso ainda.</td></tr>'}</tbody></table></div></section></div>`;
+};
+
+V.conta = async () => `<div class="head"><div><h1>Minha conta</h1><p>${me.mustChange ? 'Você entrou com uma senha temporária. Troque-a agora.' : 'Seus dados de acesso ao Walk n\' Talk.'}</p></div></div>
+  <div class="grid g2"><form class="card grid" id="myacc"><h2>Dados</h2><label>Nome<input type="text" id="ma-name" value="${esc(me.name)}" maxlength="60" required></label>
+    ${me.role === 'admin' ? `<label>E-mail de acesso<input type="email" id="ma-email" value="${esc(me.email)}" required></label>` : `<p class="small muted">E-mail: ${esc(me.email)}</p>`}<div><button class="btn pri" type="submit">Salvar dados</button></div></form>
+  <form class="card grid" id="mypass"><h2>Trocar senha</h2><label>Senha atual<input type="password" id="mp-cur" autocomplete="current-password" required></label><label>Nova senha<input type="password" id="mp-new" autocomplete="new-password" minlength="8" required></label>
+    <div class="err" id="mp-err" role="alert"></div><div><button class="btn pri" type="submit">Salvar nova senha</button></div></form></div>`;
+
+// ---------------------------------------------------------------- navegação e ações
+async function go() {
+  const allowed = me.role === 'admin' ? Object.keys(V) : ['acompanhamento', 'conta'];
+  view = allowed.includes(location.hash.slice(1)) ? location.hash.slice(1) : allowed[0];
+  shell('<p class="muted">Carregando…</p>');
+  $('nav a[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  try { $('#main').innerHTML = await V[view](); } catch (e) { $('#main').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  document.title = `${$('#main h1')?.textContent || 'Admin'} · Walk n' Talk`;
+}
+function readStages() { return [...document.querySelectorAll('.stage-row')].map(r => Object.fromEntries([...r.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value]))); }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a], .tg'); if (!b) return;
+  const a = b.dataset.a;
+  try {
+    if (a === 'logout') { await api('POST', '/api/auth/logout'); me = null; loginView(); return; }
+    if (b.classList.contains('tg')) {
+      const on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', on);
+      const tr = b.closest('[data-id]'), tc = b.closest('[data-code]');
+      if (tr) { await api('PATCH', '/api/admin/users/' + tr.dataset.id, { active: on }); toast(on ? 'Conta ativada' : 'Conta desativada'); }
+      if (tc) { await api('PATCH', '/api/admin/turmas/' + tc.dataset.code, { active: on }); toast(on ? 'Turma ativada' : 'Turma desativada'); }
+      return;
+    }
+    if (a === 'reset') { const id = b.closest('[data-id]').dataset.id; const r = await api('POST', `/api/admin/users/${id}/reset`); b.closest('td').innerHTML = `<span class="small">Senha temporária:</span> <span class="pw">${esc(r.tempPassword)}</span>`; return; }
+    if (a === 'deluser') { if (b.dataset.c !== '1') { b.dataset.c = '1'; b.textContent = 'Confirmar exclusão'; return; } await api('DELETE', '/api/admin/users/' + b.closest('[data-id]').dataset.id); toast('Conta excluída'); go(); return; }
+    if (a === 'delturma') { if (b.dataset.c !== '1') { b.dataset.c = '1'; b.textContent = 'Confirmar exclusão'; return; } await api('DELETE', '/api/admin/turmas/' + b.closest('[data-code]').dataset.code); toast('Turma excluída'); go(); return; }
+    if (a === 'addstage') { cache.edit = readStages(); cache.edit.push({ t: '', c: '', s: '', tr: '', ph: '', a: '', py: '' }); $('#stages').innerHTML = cache.edit.map((x, i) => stageRow(x, i, cache.cl || 'en')).join(''); $('#stages .stage-row:last-child input').focus(); return; }
+    if (a === 'rmstage' || a === 'upstage') { const i = +b.closest('.stage-row').dataset.i; cache.edit = readStages(); if (a === 'rmstage') cache.edit.splice(i, 1); else if (i > 0) [cache.edit[i - 1], cache.edit[i]] = [cache.edit[i], cache.edit[i - 1]]; $('#stages').innerHTML = cache.edit.map((x, k) => stageRow(x, k, cache.cl || 'en')).join('') || '<p class="muted small">Nenhuma etapa extra ainda.</p>'; return; }
+    if (a === 'savestages') { $('#c-err').textContent = ''; const r = await api('PUT', `/api/admin/content/${cache.cl || 'en'}/${cache.cg || 'career'}`, { stages: readStages() }); toast(`${r.stages.length} etapa(s) salvas`); return; }
+    if (a === 'savecfg') {
+      const s = cache.settings; const get = p => document.querySelector(`[data-set="${p}"]`).getAttribute('aria-checked') === 'true';
+      const live = {}; for (const k of Object.keys(LANGS)) live[k] = { name: $(`#lv-${k}-name`).value, link: $(`#lv-${k}-link`).value };
+      await api('PUT', '/api/admin/settings', { registration: $('#cfg-reg').value, guestAccess: get('guestAccess'), announcement: $('#cfg-ann').value,
+        features: { ai: get('features.ai'), voice: get('features.voice'), video: get('features.video'), chat: get('features.chat') },
+        quotas: Object.fromEntries(['aiPerDay', 'voiceMinPerDay', 'guestAiPerDay', 'guestVoiceMinPerDay'].map(k => [k, +$('#q-' + k).value])), live });
+      toast('Configurações salvas'); return;
+    }
+    if (a === 'test-ai' || a === 'test-agora') { $('#test-out').textContent = 'Testando…'; const r = await api('POST', '/api/admin/test/' + a.slice(5)); $('#test-out').textContent = a === 'test-ai' ? `IA respondeu "${r.reply}" em ${r.ms} ms.` : `Agora: ${r.note}`; return; }
+  } catch (err) { if (a === 'savestages') $('#c-err').textContent = err.message; else if (a?.startsWith('test')) $('#test-out').textContent = 'Falhou: ' + err.message; else toast(err.message); }
+});
+document.addEventListener('change', async e => {
+  const el = e.target; const tr = el.closest('[data-id]'), tc = el.closest('[data-code]');
+  try {
+    if (tr && el.dataset.f === 'role') { await api('PATCH', '/api/admin/users/' + tr.dataset.id, { role: el.value }); toast('Papel atualizado'); }
+    if (tr && el.dataset.f === 'turmas') { await api('PATCH', '/api/admin/users/' + tr.dataset.id, { turmas: el.value.split(/[\s,]+/).filter(Boolean) }); toast('Turmas atualizadas'); }
+    if (tc && el.dataset.f === 'teacherId') { await api('PATCH', '/api/admin/turmas/' + tc.dataset.code, { teacherId: el.value }); toast('Professor definido'); }
+    if (el.id === 'c-lang' || el.id === 'c-goal') { cache.cl = $('#c-lang').value; cache.cg = $('#c-goal').value; go(); }
+  } catch (err) { toast(err.message); go(); }
+});
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target;
+  try {
+    if (f.id === 'login') { const r = await api('POST', '/api/auth/login', { email: $('#em').value, password: $('#pw').value }); me = r.user; if (me.role === 'aluno') { loginView('Esta conta é de aluno. Use o app.'); return; } if (me.mustChange) location.hash = 'conta'; go(); }
+    if (f.id === 'myacc') { let r = await api('PATCH', '/api/me', { name: $('#ma-name').value }); if ($('#ma-email') && $('#ma-email').value.trim().toLowerCase() !== me.email) r = await api('PATCH', '/api/admin/users/' + me.id, { email: $('#ma-email').value }); me = r.user; toast('Dados salvos'); go(); }
+    if (f.id === 'mypass') { $('#mp-err').textContent = ''; try { const r = await api('PATCH', '/api/me', { currentPassword: $('#mp-cur').value, password: $('#mp-new').value }); me = r.user; f.reset(); toast('Senha alterada'); go(); } catch (err) { $('#mp-err').textContent = err.message; } }
+    if (f.id === 'search') { cache.q = $('#q').value; go(); }
+    if (f.id === 'newuser') { const r = await api('POST', '/api/admin/users', { name: $('#nu-name').value, email: $('#nu-email').value, role: $('#nu-role').value, turmas: $('#nu-turma').value ? [$('#nu-turma').value] : [] }); $('#nu-out').innerHTML = `<p>Conta criada para <b>${esc(r.user.email)}</b>. Senha temporária: <span class="pw">${esc(r.tempPassword)}</span></p>`; f.reset(); }
+    if (f.id === 'newturma') { const r = await api('POST', '/api/admin/turmas', { name: $('#nt-name').value, code: $('#nt-code').value, lang: $('#nt-lang').value, teacherId: $('#nt-prof').value }); toast(`Turma ${r.turma.code} criada`); go(); }
+  } catch (err) { if (f.id === 'login') loginView(err.message); else toast(err.message); }
+});
+addEventListener('hashchange', () => me && go());
+api('GET', '/api/auth/me').then(r => { me = r.user; if (!me) return loginView(); if (me.role === 'aluno') return loginView('Esta conta é de aluno. Use o app.'); go(); }).catch(() => loginView('Servidor indisponível.'));
+}
+</script>
+</body>
+</html>

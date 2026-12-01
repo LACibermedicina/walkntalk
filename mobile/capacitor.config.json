@@ -1,0 +1,12 @@
+{
+  "appId": "pro.m3d.walkntalk",
+  "appName": "Walk n' Talk",
+  "webDir": "www",
+  "server": {
+    "url": "https://walkntalk.m3d.pro/",
+    "cleartext": false,
+    "allowNavigation": ["walkntalk.m3d.pro"]
+  },
+  "android": { "backgroundColor": "#0a0910" },
+  "ios": { "backgroundColor": "#0a0910", "contentInset": "always" }
+}

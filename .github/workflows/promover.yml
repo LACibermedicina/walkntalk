@@ -1,0 +1,27 @@
+# Walk n' Talk · promove a versão de teste para produção
+# Actions > promover > Run workflow > digite PROMOVER. A branch main avança até a teste (fast-forward);
+# o mesmo commit já passou nos testes, e a VPS publica em produção em até 2 minutos.
+name: promover
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: "Digite PROMOVER para levar a versão de /teste/ para produção"
+        required: true
+permissions:
+  contents: write
+jobs:
+  promover:
+    if: inputs.confirmar == 'PROMOVER'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Avançar main até teste
+        run: |
+          git fetch origin teste
+          git merge --ff-only origin/teste
+          git push origin HEAD:main
+          echo "Produção agora em $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"

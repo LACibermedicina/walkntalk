@@ -1,0 +1,13 @@
+node_modules
+data
+.env
+.env.*
+.git
+public/index.html
+public/admin.html
+public/sw.js
+public/manifest.webmanifest
+public/vendor
+mobile/android
+mobile/ios
+*.log

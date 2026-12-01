@@ -1,0 +1,25 @@
+/* Professores (avatares) por idioma */
+const TEACHERS = {
+  en: { id: 'en', name: 'Prof. Fábio', full: 'Prof. Fábio', role: 'Inglês', mat: 'Mosaico espelhado', photo: true,
+    material: { glint: 1.15, irid: .85, tile: 28, sweep: .35, glintColor: '#fff6ea', rim: '#a594ff', rimAmt: .32, spark: '#fffaf2' }, sparkCount: 26, sparkLum: .74 },
+  es: { id: 'es', name: 'Profa. Lucía', full: 'Profa. Lucía Navarro', role: 'Espanhol', mat: 'Azulejo esmaltado', seed: 23,
+    skin: '#c8906d', skinDark: '#7d4c34', blush: '#d4655a', eye: '#4a2a18', brow: '#24150f', lip: '#a8404f', hair: '#2a1913', hairHi: '#7a4f35',
+    style: 'long-wavy', garment: '#1f4fbf', garment2: '#f3efe4', pattern: 'azulejo', neck: .5, neckline: 'v', earring: 'hoop', lashes: 15,
+    material: { kind: 'ceramic', tilePx: 26, grout: '#efe4d0', groutPx: 2.4, glaze: .38, bevel: .14, jitter: .12, glint: .75, irid: 0, tile: 26, sweep: .22, glintColor: '#fffdf6', rim: '#5b86ff', rimAmt: .28, spark: '#fffdf6' }, sparkCount: 16, sparkLum: .8 },
+  it: { id: 'it', name: 'Prof. Marco', full: 'Prof. Marco Bellini', role: 'Italiano', mat: 'Esmalte bizantino', seed: 37,
+    skin: '#d2a27f', skinDark: '#7a5036', blush: '#c9705e', eye: '#5a6a3a', brow: '#2e1f15', lip: '#b0756c', hair: '#2f2017', hairHi: '#8a6440', beard: '#3a281c',
+    style: 'curly-short', garment: '#7a1f2b', garment2: '#e2b858', pattern: 'gold-border', neck: .6, browThick: 1.25, lashes: 9,
+    material: { kind: 'gold', tilePx: 24, grout: '#2a1d14', groutPx: 2.6, irregular: .22, goldRate: .07, bevel: .2, jitter: .2, glint: 1.0, irid: .15, tile: 24, sweep: .3, glintColor: '#ffe3a1', rim: '#f2c35b', rimAmt: .3, spark: '#ffe7b0' }, sparkCount: 22, sparkLum: .7 },
+  de: { id: 'de', name: 'Profa. Anna', full: 'Profa. Anna Weber', role: 'Alemão', mat: 'Vidro jateado', seed: 41,
+    skin: '#efc6ad', skinDark: '#a06a55', blush: '#e2807a', eye: '#3f6f9a', brow: '#8a6a45', lip: '#bd5d66', hair: '#d9b56e', hairHi: '#fff0bf',
+    style: 'bob', garment: '#20343f', garment2: '#e8433a', pattern: 'bauhaus', neck: .48, neckline: 'crew', lashes: 13,
+    material: { kind: 'glass', tilePx: 26, grout: '#18242c', groutPx: 2.2, bevel: .22, jitter: .1, glint: .95, irid: .45, tile: 26, sweep: .4, glintColor: '#eaf8ff', rim: '#7fd3ff', rimAmt: .34, spark: '#eef9ff' }, sparkCount: 22, sparkLum: .78 },
+  zh: { id: 'zh', name: '梅老师 · Profa. Mei', full: 'Méi Lǎoshī (梅老师)', role: 'Chinês (mandarim)', mat: 'Porcelana azul e branca', seed: 53,
+    skin: '#efcfb3', skinDark: '#9c6d52', blush: '#e48a86', eye: '#2a1a12', brow: '#1a1210', lip: '#c4485a', hair: '#141015', hairHi: '#4a4256',
+    style: 'bangs-long', garment: '#f4f1ea', garment2: '#1c3f9a', pattern: 'qinghua', neck: .46, neckline: 'crew', lashes: 12,
+    material: { kind: 'porcelain', tilePx: 24, grout: '#cfd6e6', groutPx: 2, glaze: .42, crackle: .12, bevel: .12, jitter: .08, glint: .8, irid: .1, tile: 24, sweep: .28, glintColor: '#f4f8ff', rim: '#6b8cff', rimAmt: .26, spark: '#f4f8ff' }, sparkCount: 16, sparkLum: .82 },
+  gn: { id: 'gn', name: "Mbo'ehára Arasy", full: "Mbo'ehára Arasy Benítez", role: 'Guarani', mat: 'Cerâmica e ñandutí', seed: 67,
+    skin: '#a9714f', skinDark: '#5a3422', blush: '#c25a44', eye: '#2b170d', brow: '#160d09', lip: '#9a4644', hair: '#120c0b', hairHi: '#4d3a30',
+    style: 'braids', garment: '#f6f1e6', garment2: '#d6402b', pattern: 'nanduti', neck: .5, neckline: 'crew', earring: 'beads', headband: '#c4352a', lashes: 13,
+    material: { kind: 'ceramic', tilePx: 26, grout: '#3b2418', groutPx: 2.6, glaze: .16, bevel: .16, jitter: .14, glint: .55, irid: 0, tile: 26, sweep: .2, glintColor: '#ffe9d2', rim: '#ff8a4c', rimAmt: .28, spark: '#ffe9d2' }, sparkCount: 14, sparkLum: .7 }
+};

@@ -1,0 +1,25 @@
+# Walk n' Talk · testes automáticos
+# O atualizador da VPS só publica um commit depois que o job "testes" passa.
+name: testes
+on:
+  push:
+    branches: [main, teste]
+  pull_request:
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run vendor && npm run build
+      - run: npm test
+      - name: Scripts de instalação
+        run: |
+          bash -n deploy/bootstrap-vps.sh
+          bash -n deploy/walkntalk-atualizar.sh
+          shellcheck -S warning deploy/*.sh
