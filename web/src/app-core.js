@@ -24,7 +24,7 @@ const rid = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 const DEF = () => ({
   v: 1, onboarded: false, name: '', turma: '', ui: 'simple', tours: {}, lang: 'en', profile: 'standard', mode: 'hybrid', daily: 10, rate: 1, engine: 'auto', voices: {},
   a11y: { rm: false, hc: false, fs: 1, dys: false }, hideTr: false, role: 'aluno', live: {}, room: rid(), studioTab: 'avatar', studioMode: 'script',
-  xp: 0, days: {}, today: { d: '', oral: 0, lab: 0, studio: 0 }, langs: {}, upd: 0
+  xp: 0, days: {}, today: { d: '', oral: 0, lab: 0, studio: 0 }, langs: {}, avOk: 0, upd: 0
 });
 function merge(base, src) { for (const k in src) { if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) merge(base[k], src[k]); else base[k] = src[k]; } return base; }
 
@@ -124,10 +124,22 @@ function weakList(lang = S.lang) {
   const ph = L(lang).ph;
   return Object.entries(ph).filter(([k]) => PHONEMES[lang][k]).map(([k, v]) => ({ k, s: v.s, n: v.n })).sort((a, b) => a.s - b.s);
 }
-function dueReviews(lang = S.lang) {
-  const now = Date.now(), out = [];
-  for (const [k, r] of Object.entries(L(lang).st)) if (r.n && r.due && r.due <= now) { const [g, i] = k.split('.'); if (ROUTES[lang][g]?.[+i]) out.push({ g, i: +i, r }); }
-  return out;
+/** revisões espaçadas: só etapas já validadas (≥ 85%) cuja data de revisão chegou, das mais atrasadas para as mais recentes */
+function srsItems(lang = S.lang) {
+  const out = [], l = L(lang);
+  for (const [k, r] of Object.entries(l.st)) {
+    if (!r || !r.n || (r.b || 0) < 85 || !r.due) continue;
+    const [g, i] = k.split('.');
+    if (g === 'ai') { if (l.ai.some(x => x.id === i)) out.push({ ai: i, k, r }); }
+    else if (ROUTES[lang][g]?.[+i]) out.push({ g, i: +i, k, r });
+  }
+  return out.sort((a, b) => a.r.due - b.r.due);
+}
+function dueReviews(lang = S.lang, now = Date.now()) { return srsItems(lang).filter(x => x.r.due <= now); }
+function reviewForecast(lang = S.lang) {
+  const now = Date.now(), end = new Date(); end.setHours(23, 59, 59, 999);
+  const all = srsItems(lang), t = end.getTime();
+  return { today: all.filter(x => x.r.due <= t).length, tomorrow: all.filter(x => x.r.due > t && x.r.due <= t + 864e5).length, week: all.filter(x => x.r.due > t && x.r.due <= t + 7 * 864e5).length, total: all.length, next: all.find(x => x.r.due > now)?.r.due || null };
 }
 function avgRecent(lang = S.lang, n = 10) { const h = L(lang).hist.slice(-n); return h.length ? Math.round(h.reduce((s, x) => s + x.s, 0) / h.length) : null; }
 function streak() {
@@ -140,7 +152,7 @@ function streak() {
 function scoreClass(s) { return s >= 85 ? 'ok' : s >= 78 ? 'warn' : 'bad'; }
 function scoreLabel(s) { return s >= 90 ? 'Excelente' : s >= 85 ? 'Validado' : s >= 78 ? 'Perto da meta' : 'Gera reforço'; }
 function liveName(lang = S.lang) { return S.live[lang]?.name || Engine.env.backend?.live?.[lang]?.name || (lang === 'en' ? 'Prof. Fábio' : `Professor(a) de ${LANGS[lang].name}`); }
-function classCode() { return (S.turma || S.room || 'GERAL').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'GERAL'; }
+function classCode() { return (S.turma || S.room || 'GERAL').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24).toUpperCase() || 'GERAL'; }
 function liveChannel(lang = S.lang) { return `wnt-${lang}-${classCode()}`; }
 function liveLink(lang = S.lang) { const l = S.live[lang]?.link || Engine.env.backend?.live?.[lang]?.link; return l && /^https:\/\//.test(l) ? l : `https://meet.jit.si/WalkNTalk-${lang.toUpperCase()}-${classCode()}`; }
 

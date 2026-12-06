@@ -1,6 +1,6 @@
 {
   "name": "walkntalk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Walk n' Talk: curso de idiomas pelo método PNHAL, com professores 3D, IA (Claude), Agora (voz e vídeo), painel de administração e app instalável (PWA).",
   "private": true,
   "main": "server.js",

@@ -6,6 +6,7 @@ const App = (() => {
   const texCache = {};
   let aiBusy = false, room = null, roomLang = null, roomPeers = [], roomMsgs = [], myName = '';
   let call = null, callMuted = false, callTick = 0, callLog = [], live = null, chat = null, chatOnline = 0, myIds = new Set(), pendingAI = null, planText = '';
+  let reviewing = false, tasks = [], chatDenied = '', termsCache = null, termsResolve = null;
 
   // ---------------------------------------------------------------- utilidades de UI
   function toast(msg) {
@@ -100,7 +101,7 @@ const App = (() => {
   function setLang(k) {
     if (!LANGS[k] || k === S.lang) { closeDialogs(); return; }
     Engine.stopSpeaking(); if (recSess) recSess.stop(true);
-    S.lang = k; L(); save(); closeDialogs(); applyAll();
+    S.lang = k; reviewing = false; L(); save(); closeDialogs(); applyAll();
     toast(`${LANGS[k].name} com ${TEACHERS[k].name}`);
     if (room || chat) leaveRoom();
     if (call && call.state !== 'idle') call.stop(true);
@@ -108,7 +109,11 @@ const App = (() => {
   }
 
   // ---------------------------------------------------------------- roteamento
-  function route() { const v = location.hash.slice(1); show(VIEWS.includes(v) ? v : 'hoje'); }
+  function route() {
+    const v = location.hash.slice(1);
+    if (v === 'revisar') { history.replaceState(null, '', '#hoje'); show('hoje'); setTimeout(() => ACTS.review(), 0); return; }
+    show(VIEWS.includes(v) ? v : 'hoje');
+  }
   function go(v) { if (location.hash !== '#' + v) location.hash = v; else show(v); }
   function show(v) {
     const prev = view; view = v;
@@ -173,6 +178,7 @@ const App = (() => {
         ${due.length ? `<div class="note" style="margin-top:14px">${icon('refresh')}<span><b style="color:var(--ink)">${due.length} revisão(ões) espaçada(s)</b> pronta(s) hoje. <button class="btn sm ghost" data-act="review">Revisar agora</button></span></div>` : ''}
       </div>`}
     </div>
+    ${tasksHTML()}
     <div class="tiles adv">
       <div class="tile"><b class="num">${streak()}</b><span>dias seguidos</span></div>
       <div class="tile"><b class="num">${S.xp}</b><span>XP total</span></div>
@@ -187,6 +193,25 @@ const App = (() => {
         <div class="bars">${GKEYS.map(g => { const p = goalProgress(g); return barRow(`<b>${GOALS[g].short}</b>${g === l.goal ? '<span class="chip ac">atual</span>' : ''}`, Math.round(p.ok / p.n * 100), `data-act="set-goal" data-g="${g}"`, `${p.ok}/${p.n}`); }).join('')}</div>
       </div>
     </div>`;
+  }
+  // ---------------------------------------------------------------- tarefas da turma
+  const taskProg = t => { const st = S.langs[t.lang]?.st || {}; const items = t.items.map(k => ({ k, ok: (st[k]?.b || 0) >= 85 || !!t.progress?.items?.find(x => x.k === k && x.ok) })); return { items, done: items.filter(x => x.ok).length }; };
+  const fmtDue = d => { if (!d) return ''; const days = Math.round((new Date(d + 'T23:59:59') - Date.now()) / 864e5); const dt = new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); return days < 0 ? `prazo ${dt} (vencido)` : days === 0 ? 'prazo hoje' : days === 1 ? 'prazo amanhã' : `prazo ${dt}`; };
+  function tasksHTML() {
+    if (!tasks.length) return '';
+    const rows = tasks.map(t => {
+      const p = taskProg(t), all = p.done === t.items.length, late = t.due && new Date(t.due + 'T23:59:59') < Date.now() && !all;
+      return `<div class="task ${all ? 'done' : ''}"><div class="task-h"><span><b>${esc(t.title)}</b><span class="muted small"> · ${esc(LANGS[t.lang]?.name || t.lang)} · ${esc(t.turmaName || t.turma)}</span></span>
+        <span class="row" style="gap:6px">${t.due ? `<span class="chip ${late ? 'bad' : all ? 'ok' : 'warn'}">${esc(fmtDue(t.due))}</span>` : ''}<span class="chip ${all ? 'ok' : 'ac'}">${p.done}/${t.items.length}</span></span></div>
+        ${t.note ? `<p class="small muted">${esc(t.note)}</p>` : ''}
+        <div class="task-items">${p.items.map(it => { const [g, i] = it.k.split('.'); const st = ROUTES[t.lang]?.[g]?.[+i]; return `<button class="chip ${it.ok ? 'ok' : ''}" data-act="task-item" data-l="${esc(t.lang)}" data-k="${esc(it.k)}" ${st ? '' : 'disabled'} title="${esc(st ? st.s : 'Etapa indisponível neste aparelho')}">${it.ok ? icon('check') : icon('mic')}${esc(st ? st.t : it.k)}</button>`; }).join('')}</div></div>`;
+    }).join('');
+    const open = tasks.filter(t => taskProg(t).done < t.items.length).length;
+    return `<section class="card" aria-labelledby="tasks-h"><div class="sec-h"><div><h2 id="tasks-h" class="row" style="gap:8px">${icon('task')}Tarefas da turma</h2><p>${open ? `${open} tarefa(s) em aberto. Cada etapa conta quando passa de 85%.` : 'Tudo entregue. Bom trabalho!'}</p></div></div><div class="tasks">${rows}</div></section>`;
+  }
+  async function loadTasks() {
+    if (!Store.user) { if (tasks.length) { tasks = []; if (view === 'hoje') { render('hoje'); mountAvatar(); } } return; }
+    try { const r = await AgoraLink.call('GET', '/api/me/tasks'); tasks = r.tasks || []; if (view === 'hoje') { render('hoje'); mountAvatar(); } } catch (e) { }
   }
   function tipHTML() {
     const P = PHONEMES[S.lang], keys = Object.keys(P), w = weakList()[0];
@@ -234,7 +259,7 @@ const App = (() => {
       <div class="p-head">
         <div class="stage" data-avatar data-framing="face" role="img" aria-label="${esc(T().name)}"><div class="loading"></div><div class="badge" style="padding:4px;top:6px;left:6px"><i></i></div></div>
         <div>
-          <div class="kicker">${cur.ph ? 'Reforço adaptativo' : cur.ai ? 'Missão criada pela IA' : `Etapa ${cur.i + 1} de ${n} · ${GOALS[cur.g].label}`} · produção oral</div>
+          <div class="kicker">${reviewing ? `Revisão espaçada · ${dueReviews().length} pendente(s) hoje` : cur.ph ? 'Reforço adaptativo' : cur.ai ? 'Missão criada pela IA' : `Etapa ${cur.i + 1} de ${n} · ${GOALS[cur.g].label}`} · produção oral</div>
           <h2 id="p-title">${esc(st.t)}</h2>
           <p class="muted small">${esc(st.c)}</p>
           <div class="targets" style="margin-top:8px">${phTargets(st, lang)}${qh('targets')}</div>
@@ -291,7 +316,7 @@ const App = (() => {
         ${ev.audio?.blobUrl ? `<button class="btn sm" data-act="play-mine">${icon('play')}Ouvir minha gravação</button>` : ''}
         <button class="${simple() ? 'b3d sm ghost3d' : 'btn sm'}" data-act="rec-again">${icon('refresh')}Tentar de novo</button>
         ${Object.entries(ev.ph).filter(([k, v]) => v < 85).slice(0, 1).map(([k]) => `<button class="btn sm" data-act="open-ph" data-k="${k}">${icon('wave')}Treinar /${esc(PHONEMES[S.lang][k].ipa)}/ no laboratório</button>`).join('')}
-        ${!cur.ph && !cur.ai && ev.overall >= 78 ? `<button class="${simple() ? 'b3d sm ok' : 'btn sm pri'}" data-act="next-stage">Próxima etapa${icon('next')}</button>` : ''}
+        ${reviewing && dueReviews().length && ev.overall >= 78 ? `<button class="${simple() ? 'b3d sm ok' : 'btn sm pri'}" data-act="review">Próxima revisão (${dueReviews().length})${icon('next')}</button>` : !reviewing && !cur.ph && !cur.ai && ev.overall >= 78 ? `<button class="${simple() ? 'b3d sm ok' : 'btn sm pri'}" data-act="next-stage">Próxima etapa${icon('next')}</button>` : ''}
       </div>`;
     if (fresh) box.scrollIntoView({ behavior: S.a11y.rm ? 'auto' : 'smooth', block: 'nearest' });
   }
@@ -337,7 +362,7 @@ const App = (() => {
     commit(cur, ev, ctx);
   }
   function commit(cur, ev, ctx) {
-    const l = L(), now = Date.now();
+    const l = L(), now = Date.now(), prevB = cur.key ? (l.st[cur.key]?.b || 0) : 0;
     if (cur.key) {
       const r = l.st[cur.key] ||= { b: 0, l: 0, n: 0, iv: 0, due: 0 };
       r.n++; r.l = ev.overall; r.b = Math.max(r.b, ev.overall); r.t = now;
@@ -355,9 +380,12 @@ const App = (() => {
     if (ctx === 'lab') { labEval = { k: cur.ph, ev }; renderLab(); return; }
     if (ctx.startsWith('studio')) { todayFlags().studio = 1; return; }
     lastEval = { key: cur.key || 'ph:' + cur.ph, ev, stage: cur.stage };
+    const reviewsDone = reviewing && ev.overall >= 78 && !dueReviews().length;
     renderRota(); mountAvatar();
     showResult(ev);
-    toast(`${ev.overall}% · +${gain} XP${ev.overall < 78 ? ' · reforço adicionado' : ''}`);
+    toast(reviewsDone ? `${ev.overall}% · +${gain} XP · revisões de hoje concluídas!` : `${ev.overall}% · +${gain} XP${ev.overall < 78 ? ' · reforço adicionado' : ''}`);
+    if (reviewsDone) reviewing = false;
+    if (tasks.length) tasks.forEach(t => { if (t.lang === S.lang && t.items.includes(cur.key) && ev.overall >= 85 && prevB < 85 && taskProg(t).done === t.items.length) toast(`Tarefa “${t.title}” concluída!`); });
   }
 
   // ---------------------------------------------------------------- LABORATÓRIO
@@ -616,7 +644,7 @@ Responda APENAS com um objeto JSON válido, sem texto fora dele:
         const cap = $('#st-cap'); if (cap) cap.innerHTML = capHTML({ x: text });
         if (status === 1) { pushConv({ w: 't', x: text.trim() }); callLog.push('Professor: ' + text.trim()); }
       },
-      onError: e => toast(e.status === 429 ? e.message : e.status === 503 ? 'A Agora não está configurada no servidor.' : `Não foi possível iniciar a chamada: ${e.message || 'erro'}`),
+      onError: e => { if (e.detail === 'terms') { openTerms('accept'); return; } toast(e.status === 429 || e.status === 403 ? e.message : e.status === 503 ? 'A Agora não está configurada no servidor.' : `Não foi possível iniciar a chamada: ${e.message || 'erro'}`); },
       onInfo: m => toast(m),
       onEnd: ms => {
         const sec = Math.round(ms / 1000); dayRec().sec += sec; dayRec().att++;
@@ -627,7 +655,8 @@ Responda APENAS com um objeto JSON válido, sem texto fora dele:
     });
     return call;
   }
-  function startCall() {
+  async function startCall() {
+    if (!await avConsent()) return;
     const P = PHONEMES[S.lang];
     const weak = weakList().slice(0, 3).map(w => `/${P[w.k].ipa}/ ${P[w.k].name} ${w.s}%`).join(', ');
     ensureCall().start({ lang: S.lang, goal: L().goal, profile: S.profile, weak, name: S.name || myName || '' });
@@ -788,7 +817,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     if (live) return live;
     live = new AgoraLink.LiveRoom({
       onState: () => renderTiles(), onLocal: () => renderTiles(), onUsers: () => renderTiles(),
-      onError: e => toast(`Não foi possível entrar na sala: ${e.message || 'erro'}`), onInfo: m => toast(m)
+      onError: e => { if (e.detail === 'terms') { openTerms('accept'); return; } toast(`Não foi possível entrar na sala: ${e.message || 'erro'}`); }, onInfo: m => toast(m)
     });
     return live;
   }
@@ -808,14 +837,18 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     }
     if (Engine.env.backend && !(chat && chat.channel === liveChannel())) {
       if (chat) chat.close();
-      roomMsgs = []; chatOnline = 0;
-      chat = new AgoraLink.ClassChat(liveChannel(), {
+      chat = null; roomMsgs = []; chatOnline = 0; chatDenied = '';
+      const ch = liveChannel();
+      try { await AgoraLink.call('GET', '/api/chat/' + encodeURIComponent(ch)); }
+      catch (e) { chatDenied = e.status === 503 ? 'O chat da turma está desativado.' : e.message || 'Chat indisponível'; renderRoomLog(); return; }
+      if (ch !== liveChannel() || (chat && chat.channel === ch)) return;
+      chat = new AgoraLink.ClassChat(ch, {
         onMsg: m => { if (roomMsgs.some(x => x.id === m.id)) return; roomMsgs.push({ id: m.id, text: String(m.text || '').slice(0, 500), name: String(m.name || '').slice(0, 40), role: m.role === 'professor' ? 'professor' : 'aluno', phrase: m.role === 'professor', mine: myIds.has(m.id) }); if (roomMsgs.length > 60) roomMsgs.shift(); renderRoomLog(); },
         onPresence: n => { chatOnline = n; renderPeers(); }
       });
     }
   }
-  function leaveRoom() { try { room?.leave?.(); } catch (e) { } room = null; roomPeers = []; if (chat) { chat.close(); chat = null; } }
+  function leaveRoom() { try { room?.leave?.(); } catch (e) { } room = null; roomPeers = []; chatDenied = ''; if (chat) { chat.close(); chat = null; } }
   function renderPeers() {
     const el = $('#peers'); if (!el) return;
     if (chat) { el.innerHTML = `<span class="chip ${chatOnline ? 'ok' : ''}">${chatOnline} online</span>`; return; }
@@ -824,6 +857,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
   }
   function renderRoomLog() {
     const el = $('#room-log'); if (!el) return;
+    if (chatDenied && !chat && !room) { el.innerHTML = `<div class="empty">${esc(chatDenied)}${Engine.env.backend ? `<div class="row" style="justify-content:center;margin-top:10px"><button class="btn sm" data-act="account">${icon('user')}${Store.user ? 'Minha conta' : 'Entrar'}</button></div>` : ''}</div>`; renderPeers(); return; }
     el.innerHTML = roomMsgs.length ? roomMsgs.map(m => `<div class="msg ${m.mine ? 'me' : ''}"><span class="who">${esc(m.mine ? 'Você' : (m.name || (m.role === 'professor' ? 'Professor(a)' : 'Colega')))}${m.role === 'professor' ? ' · professor(a)' : ''}</span><span lang="${LG().bcp}">${esc(m.text)}</span>${m.phrase && !m.mine ? `<span class="fix"><button class="btn sm" data-act="practice-text" data-x="${esc(m.text)}">${icon('mic')}Praticar esta frase</button></span>` : ''}</div>`).join('') : `<div class="empty">Nenhuma mensagem ainda.</div>`;
     el.scrollTop = el.scrollHeight; renderPeers();
   }
@@ -831,6 +865,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     if (!text) return;
     const d = { text: text.slice(0, 500), name: S.name || myName || '', role: S.role, phrase: S.role === 'professor' };
     if (room) { try { room.emit('chat', d); roomMsgs.push({ ...d, mine: true }); renderRoomLog(); } catch (e) { toast('Não foi possível enviar. Verifique sua permissão na página.'); } return; }
+    if (!room && !chat) { toast(chatDenied || 'Chat indisponível nesta visualização.'); return; }
     if (chat) { try { const r = await chat.send(d); if (r?.id) { myIds.add(r.id); const m = roomMsgs.find(x => x.id === r.id); if (m) { m.mine = true; renderRoomLog(); } } } catch (e) { toast(e.message || 'Não foi possível enviar.'); } }
   }
 
@@ -848,8 +883,10 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     const goSet = `<button class="btn" data-act="go-ajustes">${icon('gear')}Ajustes do app</button>`;
     if (!be) { body.innerHTML = `<p class="muted">${Engine.env.artifact ? 'Nesta página do Claude o progresso já fica salvo na sua conta do Claude.' : 'Contas ficam disponíveis quando o app roda no servidor Walk n\' Talk (walkntalk.m3d.pro).'}</p><div class="row" style="margin-top:14px">${goSet}</div>`; return; }
     if (u) {
+      const pushOK = pushSupported() && !!be.pushKey, r = u.reminder || {}, iosHint = /iPhone|iPad/.test(navigator.userAgent) && !PWA.standalone();
       body.innerHTML = `<div class="stack">
         <div class="acc-head"><span class="avatar-i">${esc((u.name || '?')[0].toUpperCase())}</span><div><b>${esc(u.name)}</b><div class="muted small">${esc(u.email)} · ${u.role === 'admin' ? 'administrador(a)' : u.role === 'professor' ? 'professor(a)' : 'aluno(a)'}</div></div></div>
+        ${u.termsOk ? '' : `<div class="banner warn" role="note">${icon('shield')}<span>O termo de uso ${u.terms ? 'mudou' : 'ainda não foi aceito'}. Ele é necessário para a voz ao vivo e a sala de vídeo. <button class="linkish" data-act="terms-open" data-m="accept">Ler e aceitar</button></span></div>`}
         <p class="small muted">Seu progresso é sincronizado com a conta e aparece em qualquer aparelho.${u.turmas?.length ? ` Turma: <b>${u.turmas.map(esc).join(', ')}</b>.` : ''}</p>
         <form class="row" data-form="acc-turma"><input type="text" id="acc-code" placeholder="Código da turma" autocomplete="off" style="flex:1;min-width:0" aria-label="Código da turma"><button class="btn" type="submit">Entrar na turma</button></form>
         <details class="acc-pw" ${u.mustChange ? 'open' : ''}><summary>Trocar senha${u.mustChange ? ' (sua senha é temporária)' : ''}</summary>
@@ -858,6 +895,19 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
             <div class="field"><label for="acc-new">Nova senha</label><input type="password" id="acc-new" autocomplete="new-password" required minlength="8"><span class="hint">Pelo menos 8 caracteres.</span></div>
             <button class="b3d sm" type="submit">Salvar nova senha</button>
           </form></details>
+        <div class="acc-sec"><h3>${icon('bell')}Lembrete diário</h3>
+          ${pushOK ? `<div class="switch"><span><b>Avisar quando houver revisões ou tarefas</b><span>${r.on ? `Ativo às ${r.hour}h${u.devices ? ` · ${u.devices} aparelho(s)` : ''}` : 'Uma notificação por dia, no horário escolhido.'}</span></span><button class="tg" role="switch" aria-checked="${!!r.on}" data-act="rem-toggle" aria-label="Lembrete diário"></button></div>
+            <div class="row"><label class="small" for="rem-hour" style="font-weight:650">Horário</label><select id="rem-hour" style="min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px">${Array.from({ length: 17 }, (_, k) => k + 6).map(h => `<option value="${h}" ${(r.hour ?? 19) === h ? 'selected' : ''}>${h}h</option>`).join('')}</select>${r.on ? `<button class="btn sm" data-act="rem-test">Enviar teste</button>` : ''}</div>`
+          : `<p class="small muted">${iosHint ? 'No iPhone, instale o app (Compartilhar › Adicionar à Tela de Início) e abra por ele para receber lembretes.' : 'Este navegador não recebe notificações do app.'}</p>`}
+        </div>
+        <div class="acc-sec"><h3>${icon('shield')}Meus dados</h3>
+          <p class="small muted">Baixe uma cópia de tudo o que o Walk n' Talk guarda sobre você, ou exclua a conta. <button class="linkish" data-act="terms-open" data-m="read">Termo de uso e privacidade</button></p>
+          <div class="row"><a class="btn sm" href="${AgoraLink.base()}/api/me/export" download>${icon('upload')}Baixar meus dados</a></div>
+          <details><summary class="small" style="cursor:pointer;font-weight:650;color:var(--bad)">Excluir minha conta</summary>
+            <form class="form" data-form="acc-del" style="margin-top:10px"><p class="small muted">Apaga conta, progresso, mensagens no chat e registros de uso. Não dá para desfazer. O progresso continua neste aparelho até você zerar em Ajustes.</p>
+              <div class="field"><label for="acc-delpw">Confirme com sua senha</label><input type="password" id="acc-delpw" autocomplete="current-password" required></div>
+              <button class="btn" type="submit" style="color:var(--bad)">Excluir definitivamente</button></form></details>
+        </div>
         <div class="form-err" id="acc-err" role="alert">${esc(err)}</div>
         <div class="row">${u.role !== 'aluno' ? `<a class="b3d sm plum" href="${AgoraLink.base()}/admin">${icon('chart')}${u.role === 'admin' ? 'Painel de administração' : 'Painel do professor'}</a>` : ''}${goSet}<button class="btn" data-act="acc-logout" style="color:var(--bad)">Sair</button></div>
       </div>`;
@@ -871,7 +921,8 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
         ${accTab === 'reg' ? `<div class="field"><label for="acc-name">Nome</label><input type="text" id="acc-name" autocomplete="name" required maxlength="60"></div>` : ''}
         <div class="field"><label for="acc-email">E-mail</label><input type="text" inputmode="email" id="acc-email" autocomplete="email" required></div>
         <div class="field"><label for="acc-pass">Senha</label><input type="password" id="acc-pass" autocomplete="${accTab === 'login' ? 'current-password' : 'new-password'}" required minlength="8" style="min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px"><span class="hint">${accTab === 'reg' ? 'Pelo menos 8 caracteres.' : ''}</span></div>
-        ${accTab === 'reg' ? `<div class="field"><label for="acc-turma">Código da turma${reg === 'code' ? '' : ' (opcional)'}</label><input type="text" id="acc-turma" autocomplete="off" ${reg === 'code' ? 'required' : ''}></div>` : ''}
+        ${accTab === 'reg' ? `<div class="field"><label for="acc-turma">Código da turma${reg === 'code' ? '' : ' (opcional)'}</label><input type="text" id="acc-turma" autocomplete="off" ${reg === 'code' ? 'required' : ''}></div>
+        <label class="consent"><input type="checkbox" id="acc-terms" required><span>Li e aceito o <button type="button" class="linkish" data-act="terms-open" data-m="read">termo de uso e a política de privacidade</button>. Menores de 18 anos precisam de autorização do responsável.</span></label>` : ''}
         <div class="form-err" id="acc-err" role="alert">${esc(err)}</div>
         <button class="b3d" type="submit">${accTab === 'login' ? 'Entrar' : 'Criar conta'}</button>
       </form>
@@ -884,14 +935,83 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     try {
       let r;
       if (kind === 'acc-login') r = await AgoraLink.call('POST', '/api/auth/login', { email: $('#acc-email').value, password: $('#acc-pass').value });
-      else if (kind === 'acc-reg') r = await AgoraLink.call('POST', '/api/auth/register', { name: $('#acc-name').value, email: $('#acc-email').value, password: $('#acc-pass').value, turma: $('#acc-turma').value });
+      else if (kind === 'acc-reg') r = await AgoraLink.call('POST', '/api/auth/register', { name: $('#acc-name').value, email: $('#acc-email').value, password: $('#acc-pass').value, turma: $('#acc-turma').value, acceptTerms: !!$('#acc-terms')?.checked });
+      else if (kind === 'acc-del') { await AgoraLink.call('DELETE', '/api/me', { password: $('#acc-delpw').value }); Store.user = null; Engine.env.backend.user = null; tasks = []; renderAccBtn(); renderAccount(); refreshEnv(); toast('Conta excluída. Seus dados foram apagados do servidor.'); if (view === 'hoje') { render('hoje'); mountAvatar(); } return; }
       else if (kind === 'acc-pass') { r = await AgoraLink.call('PATCH', '/api/me', { currentPassword: $('#acc-cur').value, password: $('#acc-new').value }); toast('Senha alterada'); }
       else if (kind === 'acc-turma') { r = await AgoraLink.call('POST', '/api/me/turma', { code: $('#acc-code').value }); toast(`Você entrou na turma ${r.turma.name}`); }
       Store.user = r.user; Engine.env.backend.user = r.user;
       if (Store.user.turmas?.length && !S.turma) S.turma = Store.user.turmas[0];
       if (kind === 'acc-login' || kind === 'acc-reg') { await Store.pull(); toast(`Olá, ${Store.user.name}!`); if (!S.name) S.name = Store.user.name; }
-      save(); renderAccBtn(); renderAccount(); refreshEnv(); refreshBackend();
+      save(); renderAccBtn(); renderAccount(); refreshEnv(); refreshBackend(); loadTasks();
+      if (view === 'estudio' && S.studioTab === 'live' && (kind !== 'acc-pass')) { leaveRoom(); joinRoom(); renderRoomLog(); }
     } catch (e) { renderAccount(e.message || 'Não foi possível concluir'); }
+  }
+
+  // ---------------------------------------------------------------- termo de uso e consentimento (LGPD)
+  async function getTerms() {
+    if (termsCache && termsCache.version === Engine.env.backend?.termsVersion) return termsCache;
+    try { termsCache = await AgoraLink.call('GET', '/api/terms'); } catch (e) { termsCache = null; }
+    return termsCache;
+  }
+  /** mode: read (só leitura) · accept (conta aceita a versão atual) · guest (visitante consente com voz e vídeo) */
+  async function openTerms(mode = 'read') {
+    const d = $('#dlg-terms'); if (!d) return false;
+    if (termsResolve) { termsResolve(false); termsResolve = null; }
+    $('#terms-txt').textContent = 'Carregando…';
+    $('#terms-sub').textContent = mode === 'guest' ? 'Antes da voz ao vivo e da sala de vídeo: o áudio passa por serviços externos.' : mode === 'accept' ? 'Leia e aceite para usar a voz ao vivo e a sala de vídeo.' : '';
+    $('#terms-foot').innerHTML = mode === 'read' ? `<span></span><button class="btn" data-act="terms-close">Fechar</button>` : `<button class="btn ghost" data-act="terms-close">Agora não</button><button class="btn pri" data-act="terms-accept" data-m="${mode}">${icon('check')}${mode === 'guest' ? 'Entendi e concordo' : 'Aceito o termo'}</button>`;
+    if (!d.open) d.showModal(); $('#terms-title').focus();
+    const t = await getTerms();
+    const guestNote = 'Na voz ao vivo, o áudio passa pela Agora, por serviços de reconhecimento e síntese de voz e pela IA Claude (Anthropic). Na sala de vídeo, imagem, voz e tela passam pela Agora e chegam a quem está na sala. Nada disso é gravado pelo Walk n\' Talk.';
+    $('#terms-txt').textContent = t ? (mode === 'guest' ? guestNote + '\n\n' + t.text : t.text) : (mode === 'guest' ? guestNote : 'Não foi possível carregar o termo agora.');
+    return new Promise(ok => { termsResolve = ok; d.addEventListener('close', () => { if (termsResolve === ok) { termsResolve = null; ok(false); } }, { once: true }); });
+  }
+  async function acceptTerms(mode) {
+    if (mode === 'guest') { S.avOk = 1; save(); }
+    else {
+      const t = await getTerms(); if (!t) { toast('Não foi possível registrar o aceite. Tente de novo.'); return; }
+      try { const r = await AgoraLink.call('POST', '/api/me/terms', { version: t.version }); Store.user = r.user; Engine.env.backend.user = r.user; }
+      catch (e) { if (e.status === 409) { termsCache = null; await refreshBackend(); openTerms(mode); return; } toast(e.message); return; }
+    }
+    const ok = termsResolve; termsResolve = null; $('#dlg-terms').close(); ok?.(true);
+    toast('Aceite registrado'); if ($('#dlg-acc').open) renderAccount();
+  }
+  /** pede o consentimento antes da voz ao vivo e da sala de vídeo */
+  async function avConsent() {
+    const be = Engine.env.backend; if (!be) return true;
+    if (Store.user) return Store.user.termsOk !== false || openTerms('accept');
+    return S.avOk ? true : openTerms('guest');
+  }
+
+  // ---------------------------------------------------------------- lembretes (Web Push)
+  const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && /^https?:$/.test(location.protocol) && !Engine.env.artifact;
+  async function pushSub(create) {
+    const reg = await navigator.serviceWorker.getRegistration((WNT_BASE || '') + '/'); if (!reg) throw new Error('Instale ou recarregue o app para ativar os lembretes.');
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && create) {
+      const key = Uint8Array.from(atob(Engine.env.backend.pushKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    }
+    return sub;
+  }
+  async function setReminder(on) {
+    const hour = +($('#rem-hour')?.value || Store.user?.reminder?.hour || 19), tz = new Date().getTimezoneOffset();
+    try {
+      let r;
+      if (on) {
+        if (await Notification.requestPermission() !== 'granted') { toast('Permita as notificações do Walk n\' Talk no navegador.'); renderAccount(); return; }
+        const sub = await pushSub(true);
+        r = await AgoraLink.call('PUT', '/api/me/reminder', { on: true, hour, tz, subscription: sub.toJSON() });
+        toast(`Lembrete diário às ${hour}h`);
+      } else {
+        const sub = await pushSub(false).catch(() => null);
+        r = await AgoraLink.call('DELETE', '/api/me/reminder', { endpoint: sub?.endpoint || '' });
+        try { await sub?.unsubscribe(); } catch (e) { }
+        if (r.user.devices) r = await AgoraLink.call('PUT', '/api/me/reminder', { on: false });
+        toast('Lembrete desligado');
+      }
+      Store.user = r.user; Engine.env.backend.user = r.user; renderAccount();
+    } catch (e) { toast(e.message || 'Não foi possível ativar os lembretes'); renderAccount(); }
   }
   async function refreshBackend() { const c = await AgoraLink.config(); if (c) { Engine.env.backend = c; Store.user = c.user; renderAccBtn(); refreshEnv(); } }
 
@@ -973,6 +1093,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     const keys = Object.keys(P).sort((a, b) => (l.ph[a]?.s ?? 101) - (l.ph[b]?.s ?? 101));
     $('#v-progresso').innerHTML = `
     <div class="tiles"><div class="tile"><b class="num">${streak()}</b><span>dias seguidos</span></div><div class="tile"><b class="num">${wmin} min</b><span>nos últimos 7 dias</span></div><div class="tile"><b class="num">${watt}</b><span>gravações na semana</span></div><div class="tile"><b class="num">${S.xp}</b><span>XP total</span></div></div>
+    ${srsHTML()}
     <div class="card"><div class="sec-h"><div><h2>Seus idiomas</h2><p>Toque para trocar de professor.</p></div></div>
       <div class="langs6">${LKEYS.map(k => { const p = langProgress(k), a = S.langs[k] ? avgRecent(k) : null; return `<button class="lcard" data-act="set-lang" data-l="${k}" ${k === lang ? 'aria-current="true" style="border-color:var(--ac)"' : ''}><span class="face" style="${faceStyle(k)};box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px ${LANGS[k].accent}"></span><span><b>${LANGS[k].name} <span class="muted small" style="font-weight:500">${esc(LANGS[k].native)}</span></b><span class="muted small">${esc(TEACHERS[k].name)} · ${p.ok}/${p.n} etapas${a != null ? ` · ${a}%` : ''}</span><span class="meter" style="--v:${Math.round(p.ok / p.n * 100)}"><i style="background:${LANGS[k].accent}"></i></span></span></button>`; }).join('')}</div></div>
     <div class="grid2">
@@ -984,6 +1105,14 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     <div class="card adv"><div class="sec-h"><div><h2>Constância</h2><p>Últimas 16 semanas, todos os idiomas.</p></div><span class="muted small">Menos <span class="heat" style="display:inline-grid;grid-template-rows:12px;grid-auto-columns:12px;vertical-align:middle"><i></i><i data-l="1"></i><i data-l="2"></i><i data-l="3"></i></span> mais</span></div>
       <div class="heat" role="img" aria-label="Mapa de calor de dias praticados">${heatCells()}</div></div>`;
     drawHist();
+  }
+  function srsHTML() {
+    const f = reviewForecast();
+    const nextTxt = f.next ? new Date(f.next).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' }) : '';
+    return `<div class="card"><div class="sec-h"><div><h2 class="row" style="gap:8px">${icon('refresh')}Revisões espaçadas</h2><p>Cada etapa validada volta em intervalos crescentes (1, 2, 5, 12… dias) para fixar na memória de longo prazo.</p></div>${f.today ? `<button class="${simple() ? 'b3d sm ok' : 'btn sm pri'}" data-act="review">Revisar agora</button>` : ''}</div>
+      ${f.total ? `<div class="srs"><div class="tile"><b class="num">${f.today}</b><span>para hoje</span></div><div class="tile"><b class="num">${f.tomorrow}</b><span>amanhã</span></div><div class="tile"><b class="num">${f.week}</b><span>nos próximos 7 dias</span></div></div>
+      <p class="small muted" style="margin-top:10px">${f.total} etapa(s) de ${esc(LG().name.toLowerCase())} no ciclo de revisão.${!f.today && nextTxt ? ` Próxima: ${esc(nextTxt)}.` : ''}${Store.user ? ` <button class="linkish" data-act="account">Lembrete diário</button>` : ''}</p>`
+      : `<div class="empty">Valide uma etapa da rota (85% ou mais) para ela entrar no ciclo de revisão.</div>`}</div>`;
   }
   function heatCells() {
     const days = 16 * 7, start = new Date(); start.setDate(start.getDate() - days + 1 - start.getDay() + 0);
@@ -1128,7 +1257,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
   function openPh(k) { labSel[S.lang] = k; labEval = null; go('laboratorio'); if (view === 'laboratorio') { renderLab(); } }
   async function copyReport() { try { await navigator.clipboard.writeText(report()); toast('Relatório copiado. Cole no chat da aula.'); } catch (e) { toast('Não consegui copiar. Abra a prévia e copie manualmente.'); } }
   function closeDialogs() { $$('dialog[open]').forEach(d => d.close()); }
-  function selectStage(g, i) { const l = L(); l.goal = g; l.cur = { g, i }; lastEval = null; save(); renderRota(); mountAvatar(); }
+  function selectStage(g, i) { reviewing = false; const l = L(); l.goal = g; l.cur = { g, i }; lastEval = null; save(); renderRota(); mountAvatar(); }
   function step(d) { const c = currentStage(); if (c.ph) return; const n = ROUTES[S.lang][c.g].length; const i = c.i + d; if (i < 0) return; if (i >= n) { const gi = GKEYS.indexOf(c.g); const ng = GKEYS[(gi + 1) % GKEYS.length]; toast(`Próximo objetivo: ${GOALS[ng].label}`); return selectStage(ng, 0); } selectStage(c.g, i); }
   const ACTS = {
     'lang-picker': () => { $('#lang-grid').innerHTML = teacherCards(); $('#dlg-lang').showModal(); $('#lang-title').focus(); },
@@ -1136,13 +1265,19 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     'close': () => closeDialogs(),
     'palette': () => openPal(),
     'say-greet': () => say(LG().greet, { py: LG().greetPy }),
-    'plan-oral': () => { const n = nextStage(); L().goal = n.g; L().cur = { g: n.g, i: n.i }; lastEval = null; save(); go('rota'); },
+    'plan-oral': () => { reviewing = false; const n = nextStage(); L().goal = n.g; L().cur = { g: n.g, i: n.i }; lastEval = null; save(); go('rota'); },
     'plan-lab': () => { const w = weakList()[0]; if (w) labSel[S.lang] = w.k; go('laboratorio'); },
     'plan-studio': () => { S.studioTab = S.mode === 'teacher' ? 'live' : 'avatar'; save(); go('estudio'); },
-    'review': () => { const d = dueReviews()[0]; if (d) { L().goal = d.g; L().cur = { g: d.g, i: d.i }; lastEval = null; save(); go('rota'); } },
-    'set-goal': el => { const g = el.dataset.g; L().goal = g; L().cur = { g, i: 0 }; lastEval = null; save(); if (view !== 'rota') go('rota'); else { renderRota(); mountAvatar(); } },
+    'review': () => {
+      const d = dueReviews()[0];
+      if (!d) { reviewing = false; toast('Nenhuma revisão pendente agora'); if (view !== 'hoje') go('hoje'); return; }
+      reviewing = true; if (d.ai) L().cur = { ai: d.ai }; else { L().goal = d.g; L().cur = { g: d.g, i: d.i }; }
+      lastEval = null; save(); if (view === 'rota') { renderRota(); mountAvatar(); window.scrollTo(0, 0); } else go('rota');
+    },
+    'task-item': el => { const lang = el.dataset.l, [g, i] = el.dataset.k.split('.'); if (!ROUTES[lang]?.[g]?.[+i]) return; reviewing = false; if (lang !== S.lang) setLang(lang); const l = L(); l.goal = g; l.cur = { g, i: +i }; lastEval = null; save(); go('rota'); if (view === 'rota') { renderRota(); mountAvatar(); } },
+    'set-goal': el => { reviewing = false; const g = el.dataset.g; L().goal = g; L().cur = { g, i: 0 }; lastEval = null; save(); if (view !== 'rota') go('rota'); else { renderRota(); mountAvatar(); } },
     'pick-stage': el => selectStage(el.dataset.g, +el.dataset.i),
-    'pick-ai': el => { L().cur = { ai: el.dataset.id }; lastEval = null; save(); renderRota(); mountAvatar(); },
+    'pick-ai': el => { reviewing = false; L().cur = { ai: el.dataset.id }; lastEval = null; save(); renderRota(); mountAvatar(); },
     'ai-missions': el => aiMissions(el),
     'ai-explain': () => aiExplain(),
     'ai-practice': () => { if (!pendingAI) return; const l = L(); const st = pendingAI; pendingAI = null; l.ai.push(st); if (l.ai.length > 15) l.ai.shift(); l.cur = { ai: st.id }; lastEval = null; save(); renderRota(); mountAvatar(); toast('Frase da IA adicionada às suas missões'); },
@@ -1153,12 +1288,12 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     'call-start': () => startCall(),
     'call-stop': () => call?.stop(),
     'call-mute': () => { callMuted = !callMuted; call?.setMuted(callMuted); renderCallCtrl(); },
-    'room-join': () => ensureLive().join(liveChannel()),
+    'room-join': async () => { if (await avConsent()) ensureLive().join(liveChannel()); },
     'room-leave': () => live?.leave(),
     'room-mic': () => { live?.toggleMic(); renderTiles(); },
     'room-cam': () => { live?.toggleCam(); renderTiles(); },
     'room-screen': async () => { try { await live?.toggleScreen(); } catch (e) { toast('Compartilhamento de tela cancelado ou bloqueado pelo navegador.'); } renderTiles(); },
-    'pick-ph': el => { L().cur = { ph: el.dataset.k }; lastEval = null; save(); renderRota(); mountAvatar(); },
+    'pick-ph': el => { reviewing = false; L().cur = { ph: el.dataset.k }; lastEval = null; save(); renderRota(); mountAvatar(); },
     'prev-stage': () => step(-1), 'next-stage': () => step(1),
     'toggle-tr': () => { S.hideTr = !S.hideTr; save(); const tr = $('.tr'); tr?.classList.toggle('hid', S.hideTr); const b = $('[data-act=toggle-tr]'); if (b) { b.textContent = S.hideTr ? 'Mostrar tradução' : 'Ocultar tradução'; b.setAttribute('aria-pressed', S.hideTr); } },
     'play-model': () => { const s = currentStage().stage; say(s.s, { py: s.py }); },
@@ -1211,8 +1346,13 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     'help': el => { const h = HELP[el.dataset.k]; if (h) Help.open(el, h[0], h[1]); },
     'account': () => { closeDialogs(); openAccount(); },
     'acc-tab': el => { accTab = el.dataset.t; renderAccount(); },
-    'acc-logout': async () => { try { await AgoraLink.call('POST', '/api/auth/logout'); } catch (e) { } Store.user = null; if (Engine.env.backend) Engine.env.backend.user = null; renderAccBtn(); renderAccount(); refreshEnv(); toast('Você saiu da conta. O progresso continua neste aparelho.'); },
+    'acc-logout': async () => { try { await AgoraLink.call('POST', '/api/auth/logout'); } catch (e) { } Store.user = null; if (Engine.env.backend) Engine.env.backend.user = null; tasks = []; renderAccBtn(); renderAccount(); refreshEnv(); if (view === 'hoje') { render('hoje'); mountAvatar(); } if (view === 'estudio' && S.studioTab === 'live') { leaveRoom(); joinRoom(); } toast('Você saiu da conta. O progresso continua neste aparelho.'); },
     'go-ajustes': () => { closeDialogs(); go('ajustes'); },
+    'terms-open': el => openTerms(el.dataset.m || 'read'),
+    'terms-close': () => $('#dlg-terms').close(),
+    'terms-accept': el => acceptTerms(el.dataset.m),
+    'rem-toggle': el => setReminder(el.getAttribute('aria-checked') !== 'true'),
+    'rem-test': async () => { try { const r = await AgoraLink.call('POST', '/api/me/reminder/test'); toast(r.sent ? 'Notificação de teste enviada' : 'Não consegui entregar. Desative e ative de novo.'); } catch (e) { toast(e.message); } },
     'install': async () => { if (await PWA.install()) toast('App instalado'); renderAjustes(); },
     'update-app': () => PWA.update(),
     'onb-back': () => { if (onbStep) { onbStep--; renderOnb(); } },
@@ -1250,6 +1390,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     });
     document.addEventListener('change', async e => {
       if (e.target.id === 'voice') { S.voices[S.lang] = e.target.value; save(); say(LG().greet, { py: LG().greetPy }); }
+      if (e.target.id === 'rem-hour' && Store.user?.reminder?.on) { try { const r = await AgoraLink.call('PUT', '/api/me/reminder', { hour: +e.target.value, tz: new Date().getTimezoneOffset() }); Store.user = r.user; toast(`Lembrete às ${e.target.value}h`); renderAccount(); } catch (err) { toast(err.message); } }
       if (e.target.id === 'lab-file' && e.target.files[0]) {
         toast('Analisando o áudio…');
         try {
@@ -1297,7 +1438,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     if (!Engine.env.artifact) AgoraLink.config().then(c => {
       if (!c) return; Engine.env.backend = c; Store.user = c.user || null; renderAccBtn(); refreshEnv();
       if (Store.user) { if (Store.user.turmas?.length && !S.turma) S.turma = Store.user.turmas[0]; Store.pull(); }
-      loadSchoolContent();
+      loadSchoolContent().then(loadTasks);
       if (['hoje', 'rota', 'laboratorio', 'estudio'].includes(view)) { render(view); mountAvatar(); }
     });
     PWA.init({ onUpdate: () => { if ($('.update-bar')) return; const b = document.createElement('div'); b.className = 'update-bar'; b.setAttribute('role', 'status'); b.innerHTML = `<span>Nova versão do Walk n' Talk disponível</span><button class="btn sm pri" data-act="update-app">Atualizar</button>`; document.body.appendChild(b); }, onInstallable: () => { if (view === 'ajustes') renderAjustes(); } });
@@ -1307,7 +1448,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || Engine.env.artifact || Date.now() - lastCfg < 60e3) return;
       lastCfg = Date.now();
-      refreshBackend().then(() => { loadSchoolContent(); if (view === 'hoje') { render('hoje'); mountAvatar(); } if (Store.user) Store.pull(); }).catch(() => { });
+      refreshBackend().then(() => { loadSchoolContent().then(loadTasks); if (view === 'hoje') { render('hoje'); mountAvatar(); } if (Store.user) Store.pull(); }).catch(() => { });
     });
     setTimeout(() => Engine.initCaps().then(() => { Store.attach(); refreshEnv(); if (view === 'estudio' || view === 'rota') render(view), mountAvatar(); }), 0);
   }

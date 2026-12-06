@@ -18,3 +18,23 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return r; })));
   }
 });
+
+// ---------------------------------------------------------------- lembrete diário (Web Push sem conteúdo)
+// O servidor só "cutuca" o aparelho; o texto vem de /api/me/reminder com o cookie da sessão.
+self.addEventListener('push', e => {
+  e.waitUntil(fetch('./api/me/reminder', { credentials: 'include', cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null).catch(() => null)
+    .then(t => {
+      t = t && t.title ? t : { title: "Walk n' Talk", body: 'Hora de praticar a pronúncia de hoje.', view: 'hoje' };
+      return self.registration.showNotification(t.title, { body: t.body, icon: './icons/icon-192.png', badge: './icons/icon-192.png', tag: 'wnt-lembrete', renotify: false, data: { url: './#' + (t.view === 'review' ? 'revisar' : t.view || 'hoje') } });
+    }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const c = list.find(x => x.url.startsWith(self.registration.scope));
+    if (c) return c.focus().then(w => (w || c).navigate ? (w || c).navigate(url).catch(() => { }) : null);
+    return self.clients.openWindow(url);
+  }));
+});

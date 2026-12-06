@@ -25,4 +25,9 @@ fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'sw.js'), rd('web/pwa/sw.template.js').replace(/__VERSION__/g, version));
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), rd('web/pwa/manifest.webmanifest'));
 fs.writeFileSync(path.join(out, 'admin.html'), rd('web/admin/admin.html').replace(/__VERSION__/g, version));
-console.log(`Walk n' Talk ${version}: public/index.html ${Math.round(html.length / 1024)} KB, sw.js, manifest, admin.html`);
+// catálogo das etapas base (títulos por idioma e objetivo) para o painel montar as tarefas
+const { ROUTES, GOALS } = require('vm').runInNewContext(rd(src + 'data.js') + '\n;({ ROUTES, GOALS })');
+const catalog = { version, goals: Object.fromEntries(Object.entries(GOALS).map(([k, g]) => [k, g.short])), routes: {} };
+for (const [lang, goals] of Object.entries(ROUTES)) catalog.routes[lang] = Object.fromEntries(Object.entries(goals).map(([g, list]) => [g, list.map(x => ({ t: x.t, c: x.c, s: x.s }))]));
+fs.writeFileSync(path.join(out, 'catalog.json'), JSON.stringify(catalog));
+console.log(`Walk n' Talk ${version}: public/index.html ${Math.round(html.length / 1024)} KB, sw.js, manifest, admin.html, catalog.json`);

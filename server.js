@@ -2,12 +2,15 @@
    Walk n' Talk · servidor (Node 18+, sem framework e sem dependências nativas)
    App:       /            app do aluno (PWA)          /admin   painel de administração
    Público:   GET  /api/config · GET /api/content
+   Público:   GET  /api/terms
    Contas:    POST /api/auth/register|login|logout · GET /api/auth/me
-   Aluno:     GET|PUT /api/me/state · POST /api/me/turma · PATCH /api/me
-   Professor: GET  /api/teacher/overview
-   Admin:     /api/admin/* (stats, users, turmas, settings, content, usage, test, export.csv)
+   Aluno:     GET|PUT /api/me/state · POST /api/me/turma · PATCH|DELETE /api/me · POST /api/me/terms
+              GET /api/me/export · GET /api/me/tasks · GET|PUT|DELETE /api/me/reminder · POST /api/me/reminder/test
+   Professor: GET  /api/teacher/overview · GET|POST /api/teacher/tasks · DELETE /api/teacher/tasks/:id
+   Admin:     /api/admin/* (stats, users, turmas, settings, content, usage, test, export.csv, backups)
    IA/Agora:  POST /api/ai · /api/agora/token · /api/agora/agent/start|stop
-   Turma:     POST /api/chat/:canal · GET /api/chat/:canal/stream (SSE)
+   Turma:     GET|POST /api/chat/:canal · GET /api/chat/:canal/stream (SSE) · só membros quando o canal é de uma turma
+   CLI:       node server.js create-admin email senha · node server.js restore arquivo.json.gz
    ========================================================================== */
 'use strict';
 const http = require('http');
@@ -19,6 +22,10 @@ const { LANGS, voicePrompt, clean } = require('./personas');
 const { Store } = require('./lib/store');
 const { Auth, ROLES, sessionCookie, publicUser, tempPassword, validEmail, validPassword, hashPassword } = require('./lib/auth');
 const { LANG_KEYS, GOAL_KEYS, validStage } = require('./lib/catalog');
+const { Backups } = require('./lib/backup');
+const { Push } = require('./lib/push');
+const { DEFAULT_TERMS } = require('./lib/terms');
+const study = require('./lib/study');
 
 // ------------------------------------------------------------------ configuração
 (function loadEnv() {
@@ -39,14 +46,20 @@ const CFG = {
   anthropicKey: E.ANTHROPIC_API_KEY || '', anthropicBase: (E.ANTHROPIC_BASE || 'https://api.anthropic.com').replace(/\/$/, ''),
   aiModel: E.AI_MODEL || 'claude-sonnet-4-5', voiceModel: E.VOICE_MODEL || 'claude-haiku-4-5',
   azureKey: E.AZURE_SPEECH_KEY || '', azureRegion: E.AZURE_SPEECH_REGION || 'brazilsouth',
-  maxSessionMin: +E.MAX_SESSION_MIN || 15, origins: (E.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
+  maxSessionMin: +E.MAX_SESSION_MIN || 15, origins: (E.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
+  backupKeep: +E.BACKUP_KEEP || 14, pushSubject: E.PUSH_SUBJECT || 'mailto:contato@walkntalk.local', pushHosts: E.PUSH_HOSTS || ''
 };
 const agoraOn = !!(CFG.appId && CFG.appCert);
 const aiOn = !!CFG.anthropicKey;
 const PUB = path.join(__dirname, 'public');
 const store = new Store(CFG.dataDir);
 const auth = new Auth(store);
+const backups = new Backups(store, { keep: CFG.backupKeep, version: VERSION });
+const push = new Push(store, { subject: CFG.pushSubject, hosts: CFG.pushHosts, allowHttp: E.PUSH_ALLOW_HTTP === '1' });
 const S = () => store.db.settings;
+/** usuário público + estado do termo de uso e dos lembretes */
+const termsOk = u => !!u && u.terms?.v === S().terms.version;
+const pub = u => u && { ...publicUser(u), termsOk: termsOk(u), reminder: u.reminder ? { on: !!u.reminder.on, hour: u.reminder.hour } : null, devices: (u.push || []).length };
 
 // ------------------------------------------------------------------ utilidades
 const json = (res, code, obj, extra = {}) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extra }); res.end(JSON.stringify(obj)); };
@@ -86,6 +99,19 @@ function quota(u, kind) {
   return (u ? q.voiceMinPerDay * mult : q.guestVoiceMinPerDay) * 60;
 }
 function guestGate(u) { if (!u && !S().guestAccess) throw fail(401, 'Entre na sua conta para usar este recurso'); }
+/** voz ao vivo e sala de vídeo enviam áudio a terceiros: contas precisam do termo aceito */
+function termsGate(u) { if (u && !termsOk(u)) throw Object.assign(fail(403, 'Aceite o termo de uso em Minha conta para usar a voz ao vivo e a sala de vídeo.'), { detail: 'terms' }); }
+/** canais "wnt-<idioma>-<CÓDIGO>": se o código for de uma turma cadastrada, só membros, o professor dela e administradores entram.
+    Códigos que não são turmas (salas avulsas de visitantes) continuam abertos, como antes. */
+function channelAccess(u, ch) {
+  const m = /^wnt-([a-z]{2})-([A-Za-z0-9_-]+)$/.exec(ch); if (!m) return null;
+  const code = m[2].toUpperCase(), t = store.db.turmas[code]; if (!t) return null;
+  if (!u) throw fail(401, `A turma ${code} é só para quem está nela. Entre na sua conta.`);
+  if (u.role === 'admin' || t.teacherId === u.id) return t;
+  if (!(u.turmas || []).includes(code)) throw fail(403, `Você não está na turma ${code}. Informe o código em Minha conta.`);
+  if (!t.active) throw fail(403, 'Esta turma está desativada.');
+  return t;
+}
 
 /** resumo do progresso salvo (sem expor o estado completo) */
 function summarize(state) {
@@ -153,10 +179,24 @@ async function stopAgent(agentId) {
   return true;
 }
 
-// ------------------------------------------------------------------ chat da turma (SSE, em memória)
+// ------------------------------------------------------------------ chat da turma (SSE; histórico em data/chat.json)
 const rooms = new Map();
-function room(ch) { if (!rooms.has(ch)) rooms.set(ch, { msgs: [], clients: new Set() }); return rooms.get(ch); }
+function room(ch) { if (!rooms.has(ch)) rooms.set(ch, { clients: new Set() }); return rooms.get(ch); }
 function broadcast(rm, ev, data) { const s = `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`; for (const c of rm.clients) c.write(s); }
+const pubMsg = ({ uid, ...m }) => m;
+const history = ch => store.chatHistory(ch).map(pubMsg);
+
+// ------------------------------------------------------------------ lembretes diários (Web Push)
+async function remindersTick(now = Date.now()) {
+  let sent = 0;
+  for (const u of Object.values(store.db.users)) {
+    const r = u.reminder; if (!u.active || !r?.on || !u.push?.length) continue;
+    const day = study.localDay(now, r.tz); if (r.last === day || study.localHour(now, r.tz) !== r.hour) continue;
+    r.last = day; store.save();
+    if (study.reminderText(store.db, u, store.getState(u.id), now) && await push.notify(u)) sent++;
+  }
+  return sent;
+}
 
 // ------------------------------------------------------------------ configuração pública
 function features() {
@@ -168,8 +208,18 @@ function publicConfig(req, u) {
   return {
     app: "Walk n' Talk", version: VERSION, ai: f.ai, agora: f.agora, voiceAgent: f.voiceAgent, chat: f.chat, azure: !!CFG.azureKey,
     maxSessionMin: CFG.maxSessionMin, registration: S().registration, guestAccess: S().guestAccess, announcement: S().announcement || '', live: S().live || {},
-    user: publicUser(u), remaining: { ai: Math.max(0, quota(u, 'ai') - store.usedToday(who, 'ai')), voiceMin: Math.max(0, Math.floor((quota(u, 'voice') - store.usedToday(who, 'voiceSec')) / 60)) }
+    termsVersion: S().terms.version, pushKey: push.publicKey,
+    user: pub(u), remaining: { ai: Math.max(0, quota(u, 'ai') - store.usedToday(who, 'ai')), voiceMin: Math.max(0, Math.floor((quota(u, 'voice') - store.usedToday(who, 'voiceSec')) / 60)) }
   };
+}
+
+/** apaga uma conta e tudo o que é dela: sessões, progresso, mensagens e registros de uso */
+function removeUser(x) {
+  auth.endUserSessions(x.id); delete store.db.users[x.id]; store.delState(x.id);
+  store.chatForget(x.id); store.forgetUsage('u:' + x.id);
+  for (const t of Object.values(store.db.turmas)) if (t.teacherId === x.id) t.teacherId = '';
+  for (const [id, s] of sessions) if (s.who === 'u:' + x.id) stopAgent(id);
+  store.save();
 }
 
 // ------------------------------------------------------------------ rotas da API
@@ -178,6 +228,7 @@ async function api(req, res, p, u) {
   // ---- público
   if (p === '/api/config' && M === 'GET') return json(res, 200, publicConfig(req, u));
   if (p === '/api/content' && M === 'GET') return json(res, 200, { content: store.db.content });
+  if (p === '/api/terms' && M === 'GET') return json(res, 200, { version: S().terms.version, text: S().terms.text, updated: S().terms.updated });
 
   // ---- contas
   if (p === '/api/auth/register' && M === 'POST') {
@@ -187,19 +238,21 @@ async function api(req, res, p, u) {
     const code = String(b.turma || '').trim().toUpperCase();
     if (code && !store.db.turmas[code]?.active) throw fail(400, 'Código de turma não encontrado');
     if (reg === 'code' && !code) throw fail(400, 'Informe o código da sua turma');
+    if (b.acceptTerms !== true) throw fail(400, 'Para criar a conta, aceite o termo de uso e a política de privacidade.');
     const nu = auth.createUser({ email: b.email, password: b.password, name: clean(b.name, 60), turmas: code ? [code] : [] });
+    nu.terms = { v: S().terms.version, at: Date.now() }; store.save();
     const token = auth.startSession(nu.id); store.usage(null, 'logins');
-    return json(res, 200, { user: publicUser(nu) }, { 'Set-Cookie': sessionCookie(req, token, 30 * 86400) });
+    return json(res, 200, { user: pub(nu) }, { 'Set-Cookie': sessionCookie(req, token, 30 * 86400) });
   }
   if (p === '/api/auth/login' && M === 'POST') {
     if (limited('login:' + ip, 12, 600e3)) throw fail(429, 'Muitas tentativas. Aguarde alguns minutos.');
     const b = await body(req); const lu = auth.login(b.email, b.password);
     if (!lu) throw fail(401, 'E-mail ou senha incorretos');
     const token = auth.startSession(lu.id); store.usage(null, 'logins');
-    return json(res, 200, { user: publicUser(lu) }, { 'Set-Cookie': sessionCookie(req, token, 30 * 86400) });
+    return json(res, 200, { user: pub(lu) }, { 'Set-Cookie': sessionCookie(req, token, 30 * 86400) });
   }
   if (p === '/api/auth/logout' && M === 'POST') { auth.endSession(req); return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) }); }
-  if (p === '/api/auth/me' && M === 'GET') return json(res, 200, { user: publicUser(u) });
+  if (p === '/api/auth/me' && M === 'GET') return json(res, 200, { user: pub(u) });
 
   // ---- aluno
   if (p === '/api/me/state') {
@@ -217,7 +270,7 @@ async function api(req, res, p, u) {
     need(u); const b = await body(req); const code = String(b.code || '').trim().toUpperCase();
     const t = store.db.turmas[code]; if (!t || !t.active) throw fail(404, 'Código de turma não encontrado');
     u.turmas = [...new Set([...(u.turmas || []), code])].slice(-10); store.save();
-    return json(res, 200, { user: publicUser(u), turma: { code: t.code, name: t.name, lang: t.lang } });
+    return json(res, 200, { user: pub(u), turma: { code: t.code, name: t.name, lang: t.lang } });
   }
   if (p === '/api/me' && M === 'PATCH') {
     need(u); const b = await body(req);
@@ -227,7 +280,68 @@ async function api(req, res, p, u) {
       if (!validPassword(b.password)) throw fail(400, 'A nova senha precisa ter pelo menos 8 caracteres');
       u.pass = hashPassword(b.password); delete u.mustChange;
     }
-    store.save(); return json(res, 200, { user: publicUser(u) });
+    store.save(); return json(res, 200, { user: pub(u) });
+  }
+  // LGPD: excluir a própria conta (pede a senha) e baixar os próprios dados
+  if (p === '/api/me' && M === 'DELETE') {
+    need(u); const b = await body(req);
+    if (limited('del:' + u.id, 5, 600e3)) throw fail(429, 'Muitas tentativas. Aguarde alguns minutos.');
+    if (!auth.login(u.email, b.password || '')) throw fail(403, 'Senha incorreta');
+    if (u.role === 'admin' && !Object.values(store.db.users).some(x => x.role === 'admin' && x.active && x.id !== u.id)) throw fail(400, 'Você é o único administrador. Promova outra pessoa antes de excluir sua conta.');
+    removeUser(u);
+    return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
+  }
+  if (p === '/api/me/export' && M === 'GET') {
+    need(u); const who = 'u:' + u.id;
+    const usage = Object.entries(store.db.usage).filter(([, d]) => d.who?.[who]).map(([day, d]) => ({ day, ...d.who[who] }));
+    const chat = Object.entries(store.chat).flatMap(([ch, list]) => list.filter(m => m.uid === u.id).map(m => ({ canal: ch, ...pubMsg(m) })));
+    const { pass, push: devices, ...acc } = u;
+    const out = { app: "Walk n' Talk", exportedAt: new Date().toISOString(), conta: { ...acc, aparelhosComLembrete: (devices || []).length }, progresso: store.getState(u.id), uso: usage, chat };
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="walkntalk-meus-dados.json"', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(out, null, 2));
+  }
+  if (p === '/api/me/terms' && M === 'POST') {
+    need(u); const b = await body(req);
+    if (b.version !== S().terms.version) throw fail(409, 'O termo mudou. Leia a versão atual.');
+    u.terms = { v: S().terms.version, at: Date.now() }; store.save();
+    return json(res, 200, { user: pub(u) });
+  }
+  // tarefas da turma para o aluno
+  if (p === '/api/me/tasks' && M === 'GET') {
+    need(u); const st = store.getState(u.id);
+    const tasks = study.openTasks(store.db, u).map(t => ({ ...t, turmaName: store.db.turmas[t.turma]?.name || t.turma, progress: study.taskProgress(t, st) }));
+    return json(res, 200, { tasks });
+  }
+  // lembretes diários
+  if (p === '/api/me/reminder') {
+    need(u);
+    if (M === 'GET') {
+      const t = study.reminderText(store.db, u, store.getState(u.id));
+      return json(res, 200, t || { title: "Walk n' Talk", body: 'Tudo em dia por hoje. Até amanhã!', view: 'hoje' });
+    }
+    if (M === 'PUT') {
+      const b = await body(req, 8192);
+      const r = u.reminder ||= { on: false, hour: 19, tz: 180 };
+      if (typeof b.on === 'boolean') r.on = b.on;
+      if (Number.isInteger(b.hour) && b.hour >= 0 && b.hour <= 23) r.hour = b.hour;
+      if (Number.isFinite(b.tz) && Math.abs(b.tz) <= 840) r.tz = Math.round(b.tz);
+      if (b.subscription) {
+        const sub = push.clean(b.subscription); if (!sub) throw fail(400, 'Serviço de notificação não reconhecido');
+        u.push = [...(u.push || []).filter(x => x.endpoint !== sub.endpoint), sub].slice(-5);
+      }
+      delete r.last; store.save(); return json(res, 200, { user: pub(u) });
+    }
+    if (M === 'DELETE') {
+      const b = await body(req, 8192);
+      u.push = b.endpoint ? (u.push || []).filter(x => x.endpoint !== b.endpoint) : [];
+      if (!u.push.length && u.reminder) u.reminder.on = false;
+      store.save(); return json(res, 200, { user: pub(u) });
+    }
+  }
+  if (p === '/api/me/reminder/test' && M === 'POST') {
+    need(u); if (limited('push:' + u.id, 5, 600e3)) throw fail(429, 'Aguarde alguns minutos para testar de novo.');
+    if (!u.push?.length) throw fail(400, 'Ative os lembretes neste aparelho primeiro');
+    return json(res, 200, { sent: await push.notify(u) });
   }
 
   // ---- professor
@@ -240,6 +354,36 @@ async function api(req, res, p, u) {
       })
     }));
     return json(res, 200, { turmas: out });
+  }
+  // tarefas: o professor passa etapas da rota como dever de casa para a turma
+  if (p === '/api/teacher/tasks' && M === 'GET') {
+    need(u, 'professor', 'admin');
+    const mine = Object.values(store.db.turmas).filter(t => u.role === 'admin' || t.teacherId === u.id);
+    const states = new Map();
+    const stOf = id => { if (!states.has(id)) states.set(id, store.getState(id)); return states.get(id); };
+    const tasks = Object.values(store.db.tasks).filter(t => mine.some(x => x.code === t.turma)).sort((a, b) => b.createdAt - a.createdAt).map(t => {
+      const students = Object.values(store.db.users).filter(x => x.role === 'aluno' && (x.turmas || []).includes(t.turma))
+        .map(x => { const pr = study.taskProgress(t, stOf(x.id)); return { id: x.id, name: x.name, done: pr.done, total: pr.total }; });
+      return { ...t, turmaName: store.db.turmas[t.turma]?.name || t.turma, students, complete: students.filter(s => s.done === s.total).length };
+    });
+    return json(res, 200, { tasks, turmas: mine.map(t => ({ code: t.code, name: t.name, lang: t.lang })) });
+  }
+  if (p === '/api/teacher/tasks' && M === 'POST') {
+    need(u, 'professor', 'admin'); const b = await body(req, 16384);
+    const t = store.db.turmas[String(b.turma || '').toUpperCase()];
+    if (!t) throw fail(404, 'Turma não encontrada');
+    if (u.role !== 'admin' && t.teacherId !== u.id) throw fail(403, 'Esta turma não é sua');
+    let v; try { v = study.validTask(b); } catch (e) { throw fail(400, e.message); }
+    if (Object.values(store.db.tasks).filter(x => x.turma === t.code).length >= 100) throw fail(400, 'Limite de 100 tarefas por turma. Exclua as antigas.');
+    const task = { id: crypto.randomBytes(6).toString('hex'), turma: t.code, lang: t.lang, ...v, createdBy: u.id, createdAt: Date.now() };
+    store.db.tasks[task.id] = task; store.save();
+    return json(res, 200, { task });
+  }
+  let tm = p.match(/^\/api\/teacher\/tasks\/([a-f0-9]{12})$/);
+  if (tm && M === 'DELETE') {
+    need(u, 'professor', 'admin'); const t = store.db.tasks[tm[1]]; if (!t) throw fail(404, 'Tarefa não encontrada');
+    if (u.role !== 'admin' && store.db.turmas[t.turma]?.teacherId !== u.id) throw fail(403, 'Esta tarefa não é de uma turma sua');
+    delete store.db.tasks[t.id]; store.save(); return json(res, 200, { ok: true });
   }
 
   // ---- administração
@@ -260,15 +404,16 @@ async function api(req, res, p, u) {
   // ---- Agora
   if (p === '/api/agora/token' && M === 'POST') {
     if (!features().agora) throw fail(503, 'Sala de vídeo desativada');
-    guestGate(u); if (limited('tok:' + ip, 60, 600e3)) throw fail(429, 'Muitas requisições');
-    const b = await body(req); if (!validChannel(b.channel)) throw fail(400, 'Canal inválido');
+    guestGate(u); termsGate(u); if (limited('tok:' + ip, 60, 600e3)) throw fail(429, 'Muitas requisições');
+    const b = await body(req); if (!validChannel(b.channel) || b.channel.startsWith('wnt-ai-')) throw fail(400, 'Canal inválido');
+    channelAccess(u, b.channel);
     const uid = 100000 + crypto.randomInt(800000);
     const token = RtcTokenBuilder.buildTokenWithUid(CFG.appId, CFG.appCert, b.channel, uid, RtcRole.PUBLISHER, 7200, 7200);
     return json(res, 200, { appId: CFG.appId, channel: b.channel, uid, token });
   }
   if (p === '/api/agora/agent/start' && M === 'POST') {
     if (!features().voiceAgent) throw fail(503, 'Voz ao vivo desativada');
-    guestGate(u); const who = actor(req, u);
+    guestGate(u); termsGate(u); const who = actor(req, u);
     if (limited('agent:' + who, 8, 600e3)) throw fail(429, 'Muitas chamadas seguidas. Aguarde alguns minutos.');
     if ([...sessions.values()].filter(s => s.who === who).length >= 1) throw fail(429, 'Você já tem uma chamada ativa');
     const leftSec = quota(u, 'voice') - store.usedToday(who, 'voiceSec');
@@ -298,23 +443,24 @@ async function api(req, res, p, u) {
   const cm = p.match(/^\/api\/chat\/([A-Za-z0-9_\-]{3,60})(\/stream)?$/);
   if (cm) {
     if (!S().features.chat) throw fail(503, 'Chat desativado');
-    const rm = room(cm[1]);
+    const ch = cm[1], t = channelAccess(u, ch), rm = room(ch);
+    if (!cm[2] && M === 'GET') return json(res, 200, { ok: true, turma: t ? { code: t.code, name: t.name } : null, history: history(ch), online: rm.clients.size });
     if (cm[2] && M === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-      res.write(`event: hello\ndata: ${JSON.stringify({ history: rm.msgs, online: rm.clients.size + 1 })}\n\n`);
+      res.write(`event: hello\ndata: ${JSON.stringify({ history: history(ch), online: rm.clients.size + 1 })}\n\n`);
       rm.clients.add(res);
       const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-      req.on('close', () => { clearInterval(ping); rm.clients.delete(res); broadcast(rm, 'presence', { online: rm.clients.size }); });
+      req.on('close', () => { clearInterval(ping); rm.clients.delete(res); if (!rm.clients.size) rooms.delete(ch); else broadcast(rm, 'presence', { online: rm.clients.size }); });
       broadcast(rm, 'presence', { online: rm.clients.size }); return;
     }
     if (!cm[2] && M === 'POST') {
       guestGate(u); if (limited('chat:' + ip, 30, 60e3)) throw fail(429, 'Devagar');
       const b = await body(req, 4096);
       const role = u ? (u.role === 'aluno' ? 'aluno' : 'professor') : 'aluno';
-      const msg = { text: clean(b.text, 500), name: clean(u?.name || b.name, 40), role, ts: Date.now(), id: crypto.randomBytes(4).toString('hex') };
+      const msg = { text: clean(b.text, 500), name: clean(u?.name || b.name, 40), role, ts: Date.now(), id: crypto.randomBytes(4).toString('hex'), uid: u?.id };
       if (!msg.text) throw fail(400, 'Texto vazio');
-      rm.msgs.push(msg); if (rm.msgs.length > 50) rm.msgs.shift();
-      broadcast(rm, 'chat', msg); return json(res, 200, { ok: true, id: msg.id });
+      store.chatPush(ch, msg);
+      broadcast(rm, 'chat', pubMsg(msg)); return json(res, 200, { ok: true, id: msg.id });
     }
   }
   throw fail(404, 'Rota não encontrada');
@@ -330,7 +476,7 @@ async function admin(req, res, p, me) {
       version: VERSION, users: users.length, byRole: Object.fromEntries(ROLES.map(r => [r, users.filter(u => u.role === r).length])),
       active7d: users.filter(u => now - (u.lastSeen || 0) < 7 * 864e5).length, turmas: Object.keys(db.turmas).length,
       customStages: Object.values(db.content).reduce((a, g) => a + Object.values(g).reduce((b, x) => b + x.length, 0), 0),
-      liveCalls: sessions.size, days,
+      liveCalls: sessions.size, days, tasks: Object.keys(db.tasks).length, lastBackup: backups.list()[0] || null,
       integrations: { ai: aiOn, agora: agoraOn, azure: !!CFG.azureKey, aiModel: CFG.aiModel, voiceModel: CFG.voiceModel, customerAuth: !!CFG.customerId }
     });
   }
@@ -338,14 +484,14 @@ async function admin(req, res, p, me) {
   if (p === 'users' && M === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams.get('q')?.toLowerCase() || '';
     const list = Object.values(db.users).filter(u => !q || u.email.includes(q) || u.name.toLowerCase().includes(q)).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 500)
-      .map(u => ({ ...publicUser(u), summary: summarize(store.getState(u.id)) }));
+      .map(u => ({ ...pub(u), summary: summarize(store.getState(u.id)) }));
     return json(res, 200, { users: list });
   }
   if (p === 'users' && M === 'POST') {
     const b = await body(req); const pw = b.password || tempPassword();
     const nu = auth.createUser({ email: b.email, password: pw, name: b.name, role: b.role, turmas: (b.turmas || []).map(x => String(x).toUpperCase()).filter(c => db.turmas[c]) });
     if (!b.password) { nu.mustChange = true; store.save(); }
-    return json(res, 200, { user: publicUser(nu), tempPassword: b.password ? undefined : pw });
+    return json(res, 200, { user: pub(nu), tempPassword: b.password ? undefined : pw });
   }
   let m = p.match(/^users\/([A-Za-z0-9]+)(\/reset)?$/);
   if (m) {
@@ -359,13 +505,11 @@ async function admin(req, res, p, me) {
       if (typeof b.active === 'boolean') { tu.active = b.active; if (!b.active) auth.endUserSessions(tu.id); }
       if (Array.isArray(b.turmas)) tu.turmas = b.turmas.map(x => String(x).toUpperCase()).filter(c => db.turmas[c]).slice(0, 10);
       if (b.email && validEmail(b.email)) { const e = b.email.trim().toLowerCase(); if (Object.values(db.users).some(x => x.email === e && x.id !== tu.id)) throw fail(409, 'E-mail já usado'); tu.email = e; }
-      store.save(); return json(res, 200, { user: publicUser(tu) });
+      store.save(); return json(res, 200, { user: pub(tu) });
     }
     if (M === 'DELETE') {
-      if (tu.id === me.id) throw fail(400, 'Você não pode excluir a própria conta');
-      auth.endUserSessions(tu.id); delete db.users[tu.id]; store.delState(tu.id);
-      for (const t of Object.values(db.turmas)) if (t.teacherId === tu.id) t.teacherId = '';
-      store.save(); return json(res, 200, { ok: true });
+      if (tu.id === me.id) throw fail(400, 'Você não pode excluir a própria conta por aqui. Use Minha conta.');
+      removeUser(tu); return json(res, 200, { ok: true });
     }
   }
   // turmas
@@ -386,7 +530,7 @@ async function admin(req, res, p, me) {
   if (m) {
     const t = db.turmas[m[1]]; if (!t) throw fail(404, 'Turma não encontrada');
     if (M === 'PATCH') { const b = await body(req); if (b.name) t.name = clean(b.name, 80); if (LANG_KEYS.includes(b.lang)) t.lang = b.lang; if (b.teacherId !== undefined) t.teacherId = db.users[b.teacherId] ? b.teacherId : ''; if (typeof b.active === 'boolean') t.active = b.active; store.save(); return json(res, 200, { turma: t }); }
-    if (M === 'DELETE') { delete db.turmas[t.code]; for (const u of Object.values(db.users)) u.turmas = (u.turmas || []).filter(c => c !== t.code); store.save(); return json(res, 200, { ok: true }); }
+    if (M === 'DELETE') { delete db.turmas[t.code]; for (const u of Object.values(db.users)) u.turmas = (u.turmas || []).filter(c => c !== t.code); for (const k of Object.keys(db.tasks)) if (db.tasks[k].turma === t.code) delete db.tasks[k]; store.save(); return json(res, 200, { ok: true }); }
   }
   // configurações
   if (p === 'settings' && M === 'GET') return json(res, 200, { settings: db.settings });
@@ -398,6 +542,10 @@ async function admin(req, res, p, me) {
     if (b.quotas) for (const k of ['aiPerDay', 'voiceMinPerDay', 'guestAiPerDay', 'guestVoiceMinPerDay']) { const v = +b.quotas[k]; if (Number.isFinite(v) && v >= 0 && v <= 10000) s.quotas[k] = Math.round(v); }
     if (b.live && typeof b.live === 'object') for (const k of LANG_KEYS) if (b.live[k]) { const link = String(b.live[k].link || '').trim(); s.live[k] = { name: clean(b.live[k].name, 60), link: /^https:\/\//.test(link) ? link.slice(0, 300) : '' }; }
     if (typeof b.announcement === 'string') s.announcement = clean(b.announcement, 280);
+    if (typeof b.termsText === 'string') {
+      const txt = b.termsText.replace(/\r/g, '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 20000) || DEFAULT_TERMS;
+      if (txt !== s.terms.text) s.terms = { version: (s.terms.version || 1) + 1, text: txt, updated: Date.now() };
+    }
     store.save(); return json(res, 200, { settings: s });
   }
   // conteúdo da escola
@@ -424,6 +572,15 @@ async function admin(req, res, p, me) {
     if (!agoraOn) throw fail(503, 'AGORA_APP_ID e AGORA_APP_CERTIFICATE não configurados');
     const tok = RtcTokenBuilder.buildTokenWithUid(CFG.appId, CFG.appCert, 'wnt-teste', 1, RtcRole.PUBLISHER, 60, 60);
     return json(res, 200, { ok: true, token: tok.slice(0, 12) + '…', note: 'Tokens gerados. A chamada de voz só confirma o Conversational AI Engine ao iniciar uma sessão real.' });
+  }
+  // cópias de segurança
+  if (p === 'backups' && M === 'GET') return json(res, 200, { backups: backups.list(), keep: backups.keep });
+  if (p === 'backups' && M === 'POST') { const r = backups.create(true); return json(res, 200, { backup: r, backups: backups.list() }); }
+  m = p.match(/^backups\/([A-Za-z0-9_.-]+)$/);
+  if (m && M === 'GET') {
+    const f = backups.file(m[1]); if (!f || !fs.existsSync(f)) throw fail(404, 'Cópia não encontrada');
+    res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${m[1]}"`, 'Cache-Control': 'no-store' });
+    return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res);
   }
   if (p === 'export.csv' && M === 'GET') {
     const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -453,10 +610,12 @@ async function handle(req, res) {
     let f = path.normalize(path.join(PUB, rel));
     if (!f.startsWith(PUB + path.sep)) throw fail(403, 'Proibido');
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(PUB, 'index.html');
+    if (!fs.existsSync(f)) throw fail(503, 'App ainda não foi gerado. Rode npm run build.');
     const ext = path.extname(f), base = path.basename(f);
-    const cache = ext === '.html' || base === 'sw.js' || base === 'manifest.webmanifest' ? 'no-cache' : 'public, max-age=604800';
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, ...SEC, ...(base === 'sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) });
-    fs.createReadStream(f).pipe(res);
+    const cache = ext === '.html' || base === 'sw.js' || base === 'manifest.webmanifest' || base === 'catalog.json' ? 'no-cache' : 'public, max-age=604800';
+    const stream = fs.createReadStream(f);
+    stream.on('error', e => { console.error('[estático]', f, e.message); if (!res.headersSent) json(res, 500, { error: 'Erro ao ler arquivo' }); else res.destroy(); });
+    stream.on('open', () => { res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, ...SEC, ...(base === 'sw.js' ? { 'Service-Worker-Allowed': '/' } : {}) }); stream.pipe(res); });
   } catch (e) {
     const code = e.code >= 400 && e.code < 600 ? e.code : 500;
     if (code === 500) console.error('[erro]', p, e);
@@ -471,10 +630,17 @@ if (require.main === module) {
     if (!a1 || !a2) { console.log('uso: node server.js create-admin email senha'); process.exit(1); }
     auth.ensureAdmin(a1, a2, false); store.flush(); console.log('Administrador pronto:', a1); process.exit(0);
   }
+  if (cmd === 'restore') {
+    if (!a1) { console.log('uso: node server.js restore <arquivo.json.gz>   (pare o servidor antes)'); process.exit(1); }
+    const r = Backups.restore(path.resolve(a1), CFG.dataDir);
+    console.log(`Restaurado: ${r.users} conta(s), ${r.states} progresso(s), cópia de ${new Date(r.at).toLocaleString('pt-BR')}. Reinicie o servidor.`); process.exit(0);
+  }
   if (E.ADMIN_EMAIL && E.ADMIN_PASSWORD && !Object.values(store.db.users).some(u => u.role === 'admin')) { auth.ensureAdmin(E.ADMIN_EMAIL, E.ADMIN_PASSWORD); console.log('Administrador inicial criado:', E.ADMIN_EMAIL); }
+  backups.schedule();
+  setInterval(() => remindersTick().catch(e => console.error('[lembretes]', e.message)), 5 * 60e3).unref();
   const server = http.createServer(handle);
   server.listen(CFG.port, CFG.host, () => console.log(`Walk n' Talk ${VERSION} em http://${CFG.host}:${CFG.port} · IA: ${aiOn ? 'sim' : 'não'} · Agora: ${agoraOn ? 'sim' : 'não'} · Azure: ${CFG.azureKey ? 'sim' : 'não'} · dados: ${CFG.dataDir}`));
   const bye = async () => { for (const id of [...sessions.keys()]) await stopAgent(id); store.flush(); process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);
 }
-module.exports = { handle, store, auth, agentBody, summarize, CFG };
+module.exports = { handle, store, auth, agentBody, summarize, CFG, backups, push, remindersTick };

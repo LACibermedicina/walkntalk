@@ -2,6 +2,25 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.4.0] - 2026-12-06
+
+### Adicionado
+- **Tarefas da turma:** o professor (ou o administrador) passa etapas da rota como dever de casa, com prazo e orientação, em `/admin › Tarefas`. O aluno vê as tarefas na tela inicial, abre cada etapa com um toque e a etapa conta como entregue ao passar de 85%. O painel mostra quantos alunos concluíram e o andamento de cada um.
+- **Revisões espaçadas:** sessão de revisão em sequência ("Próxima revisão"), cartão em Progresso com o que vence hoje, amanhã e nos próximos 7 dias, e missões da IA incluídas no ciclo.
+- **Lembrete diário (Web Push):** em Minha conta, o aluno escolhe o horário e recebe uma notificação quando há revisões vencidas, tarefas pendentes ou a meta do dia está aberta. Sem dependências: VAPID assinado no servidor, aviso sem conteúdo e texto buscado pelo service worker.
+- **LGPD:** termo de uso e política de privacidade (modelo editável em Configurações, com versão), aceite obrigatório no cadastro e novo aceite quando o termo muda; consentimento do visitante antes da voz ao vivo e da sala de vídeo; "Baixar meus dados" e "Excluir minha conta" em Minha conta (apaga progresso, mensagens e registros de uso).
+- **Cópias de segurança diárias** em `DATA_DIR/backups` (mantém `BACKUP_KEEP`, padrão 14), criação e download no painel e restauração por `node server.js restore`.
+
+### Alterado
+- **Chat e sala de vídeo da turma só para membros:** quando o código é de uma turma cadastrada, só alunos dela, o professor da turma e administradores entram. Salas avulsas de visitantes continuam abertas.
+- O histórico do chat sobrevive a reinícios (`DATA_DIR/chat.json`, 50 mensagens por canal, 30 dias).
+- Revisões espaçadas só contam etapas já validadas (antes, qualquer tentativa abaixo da meta aparecia como revisão).
+- O código da turma é sempre maiúsculo no app (antes, `ing-a1` e `ING-A1` abriam salas diferentes).
+- O build gera `public/catalog.json` com os títulos das etapas para o painel.
+
+### Corrigido
+- Uma requisição de arquivo estático ficava pendurada quando o arquivo sumia ou o build não existia; agora responde 503 e registra o erro.
+
 ## [0.3.0] - 2026-12-01
 
 ### Adicionado

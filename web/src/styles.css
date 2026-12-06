@@ -494,3 +494,22 @@ body.simple .route{grid-template-columns:minmax(0,1fr)}
 @media (max-width:600px){.top{gap:8px;padding-inline:12px}.top .stats{gap:6px}body.simple #pill-streak{display:none}.top .tb-btn{width:42px;height:42px}}
 .acc-pw summary{cursor:pointer;font-weight:650;min-height:40px;display:flex;align-items:center}
 .acc-pw input{min-height:44px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:16px}
+
+/* 0.4.0 · tarefas, revisões, termo, lembretes */
+.terms-txt{white-space:pre-wrap;font-size:14px;line-height:1.6;background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px 16px;max-height:52vh;overflow-y:auto}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;cursor:pointer}
+.consent input{width:20px;height:20px;margin-top:1px;flex:none;accent-color:var(--ac)}
+.linkish{background:none;border:0;padding:0;color:color-mix(in oklab,var(--ac) 80%,var(--ink));text-decoration:underline;cursor:pointer;font:inherit}
+.tasks{display:grid;gap:10px}
+.task{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surf);display:grid;gap:8px}
+.task.done{opacity:.75}
+.task-h{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.task-h b{font-size:15px}
+.task-items{display:flex;flex-wrap:wrap;gap:6px}
+.task-items .chip{cursor:pointer}
+.task-items .chip svg{width:14px;height:14px}
+.srs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.srs .tile{text-align:center}
+.acc-sec{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+.acc-sec h3{font-size:15px;display:flex;align-items:center;gap:8px}
+.banner.warn{border-color:color-mix(in oklab,var(--warn) 40%,var(--line))}

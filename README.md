@@ -12,8 +12,9 @@ Curso de idiomas pelo método **PNHAL** (Protocolo Neuro-Híbrido de Aquisição
 | Parte | Onde | O que faz |
 |---|---|---|
 | App (PWA) | `/` | As 3 fases do método (Rota e voz, Onda e reforço, Estúdio ao vivo), professores 3D, modo **Simples** (padrão: só o essencial, botões 3D grandes) e modo **Avançado** (todas as funções), guia passo a passo com seta em cada tela, ajuda contextual que fecha ao tocar fora, instalação no celular e aviso de nova versão |
-| Contas | app › botão de conta | Cadastro, login, código de turma, troca de senha. O progresso sincroniza entre aparelhos |
-| Painel | `/admin` | Administrador: painel, usuários, turmas, acompanhamento, conteúdo da escola, configurações (cadastro, visitantes, recursos, cotas, aviso, professores ao vivo), integrações e uso, exportação CSV. Professor: acompanhamento das próprias turmas |
+| Contas | app › botão de conta | Cadastro com aceite do termo de uso, login, código de turma, troca de senha, lembrete diário, baixar os próprios dados e excluir a conta. O progresso sincroniza entre aparelhos |
+| Tarefas e revisões | app › Hoje e Progresso | Tarefas passadas pelo professor (etapas da rota com prazo) e revisões espaçadas das etapas já validadas, em sequência |
+| Painel | `/admin` | Administrador: painel, usuários, turmas, acompanhamento, tarefas, conteúdo da escola, configurações (cadastro, visitantes, recursos, cotas, aviso, professores ao vivo, termo de uso), integrações, uso e cópias de segurança, exportação CSV. Professor: acompanhamento e tarefas das próprias turmas |
 | Servidor | `server.js` | Node 22 sem dependências npm em produção. Dados em JSON com gravação atômica. Guarda as chaves e fala com a IA (Claude) e com a Agora |
 
 ### Recursos que dependem de chaves
@@ -24,7 +25,8 @@ Curso de idiomas pelo método **PNHAL** (Protocolo Neuro-Híbrido de Aquisição
 | Voz ao vivo com o professor 3D (Conversational AI Engine) | Agora: `AGORA_APP_ID` + `AGORA_APP_CERTIFICATE`, com o Conversational AI Engine ativado no projeto |
 | Sala de vídeo da turma | Agora (as mesmas chaves) |
 | Vozes nativas por idioma | `AZURE_SPEECH_KEY` (opcional; sem ela, presets da Agora) |
-| Chat da turma, contas, painel, guia, PWA | nada |
+| Chat da turma, contas, tarefas, revisões, painel, guia, PWA, backup | nada |
+| Lembrete diário por notificação | nada (as chaves VAPID são geradas sozinhas); no iPhone, o app precisa estar instalado na Tela de Início |
 
 Sem chaves, o app funciona e os recursos que dependem delas ficam ocultos. O painel mostra o estado em **Integrações e uso** e tem botões de teste.
 
@@ -66,7 +68,20 @@ tail -f /var/log/walkntalk-atualizar.log
 docker logs -f walkntalk-producao-app-1
 ```
 
-**Dados e backup:** volumes Docker `walkntalk-producao_dados` e `walkntalk-teste_dados` (contas, turmas, progresso, configurações). Para copiar: `docker run --rm -v walkntalk-producao_dados:/d -v /root:/b alpine tar czf /b/walkntalk-dados.tgz -C /d .`
+**Dados e backup:** volumes Docker `walkntalk-producao_dados` e `walkntalk-teste_dados` (contas, turmas, tarefas, progresso, chat, configurações).
+
+- O servidor grava uma cópia por dia em `/data/backups/wnt-AAAA-MM-DD.json.gz` e mantém as últimas 14 (`BACKUP_KEEP`). No painel, **Integrações e backup** cria uma cópia na hora e baixa qualquer uma. Guarde cópias fora da VPS de tempos em tempos.
+- Restaurar (produção; no teste, troque `walkntalk` por `walkntalk-teste` e `producao` por `teste`):
+
+  ```bash
+  cd /opt/walkntalk
+  docker compose -p walkntalk-producao stop app
+  docker compose -p walkntalk-producao run --rm app node server.js restore /data/backups/wnt-AAAA-MM-DD.json.gz
+  docker compose -p walkntalk-producao up -d
+  ```
+
+  O `db.json` anterior fica salvo como `db.json.antes-da-restauracao-<data>`. Para restaurar uma cópia baixada, copie-a antes para o volume (`docker cp arquivo.json.gz walkntalk-producao-app-1:/data/backups/`).
+- Cópia do volume inteiro: `docker run --rm -v walkntalk-producao_dados:/d -v /root:/b alpine tar czf /b/walkntalk-dados.tgz -C /d .`
 
 ## Desenvolvimento
 
@@ -78,10 +93,12 @@ npm start                         # http://127.0.0.1:3601
 npm test
 ```
 
-- Front-end: `web/src` (o build junta tudo num único `public/index.html` com three.js e imagens embutidos). Painel: `web/admin/admin.html`. PWA: `web/pwa`.
+- Front-end: `web/src` (o build junta tudo num único `public/index.html` com three.js e imagens embutidos, e gera `public/catalog.json` com os títulos das etapas para o painel). Painel: `web/admin/admin.html`. PWA: `web/pwa`.
+- Servidor: `server.js` (rotas), `lib/store.js` (dados), `lib/auth.js` (contas), `lib/study.js` (revisões, tarefas, texto do lembrete), `lib/push.js` (Web Push/VAPID), `lib/backup.js` (cópias), `lib/terms.js` (modelo do termo de uso).
 - Conteúdo base (frases, fonemas, pares mínimos, dicas para lusófonos): `web/src/data.js`. Etapas extras da escola: painel › Conteúdo.
 - Personas da voz ao vivo: `personas.js`. Validação de etapas: `lib/catalog.js`.
 - Criar um administrador pela linha de comando: `node server.js create-admin email senha`.
+- Restaurar uma cópia: `node server.js restore arquivo.json.gz` (com o servidor parado).
 
 ## Versionamento
 
@@ -96,7 +113,9 @@ npm test
 - Senhas com scrypt; sessão em cookie HttpOnly, SameSite=Lax e Secure sob HTTPS; cookies separados por ambiente.
 - O prompt do professor de voz é montado no servidor.
 - Limites: login 12 tentativas/10 min por IP; cadastro 8/h por IP; IA 40 pedidos/10 min; cotas diárias de IA e voz configuráveis no painel (professor ×3, administrador sem limite).
-- LGPD: na voz ao vivo e na sala de vídeo, o áudio passa pela Agora e pelos provedores de reconhecimento e voz. Informe isso aos alunos no termo de uso.
+- Chat e sala de vídeo de uma turma cadastrada: só membros, o professor da turma e administradores. Salas com códigos que não são turmas continuam abertas (uso de visitantes).
+- Lembretes: o servidor só envia avisos a serviços de push conhecidos (Google, Mozilla, Microsoft, Apple; troque com `PUSH_HOSTS`) e o aviso vai sem conteúdo; o texto é buscado com a sessão do aluno.
+- LGPD: o cadastro exige o aceite do termo de uso e da política de privacidade. O texto padrão (`lib/terms.js`) é um **modelo**: revise com o jurídico da escola, inclua o contato do encarregado de dados e edite em **Configurações › Termo de uso**. Cada edição gera uma versão nova, e as contas aceitam de novo antes de usar a voz ao vivo e a sala de vídeo. Visitantes consentem no próprio aparelho. O aluno baixa os próprios dados e exclui a conta em **Minha conta**.
 
 ## Limitações conhecidas
 

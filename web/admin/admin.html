@@ -45,7 +45,7 @@ main{padding:clamp(16px,3vw,32px);max-width:1200px;width:100%}
 .btn.danger{color:var(--bad)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .between{justify-content:space-between}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=url],select,textarea{min-height:40px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:15px;width:100%}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=url],input[type=date],select,textarea{min-height:40px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:15px;width:100%}
 textarea{min-height:70px}
 label{font-weight:650;font-size:13px;display:grid;gap:4px}
 .muted{color:var(--mute)}.small{font-size:13px}
@@ -101,8 +101,8 @@ const when = t => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', mont
 
 function shell(content) {
   const items = me.role === 'admin'
-    ? [['painel', 'Painel'], ['usuarios', 'Usuários'], ['turmas', 'Turmas'], ['acompanhamento', 'Acompanhamento'], ['conteudo', 'Conteúdo'], ['config', 'Configurações'], ['integracoes', 'Integrações e uso'], ['conta', 'Minha conta']]
-    : [['acompanhamento', 'Minhas turmas'], ['conta', 'Minha conta']];
+    ? [['painel', 'Painel'], ['usuarios', 'Usuários'], ['turmas', 'Turmas'], ['acompanhamento', 'Acompanhamento'], ['tarefas', 'Tarefas'], ['conteudo', 'Conteúdo'], ['config', 'Configurações'], ['integracoes', 'Integrações e backup'], ['conta', 'Minha conta']]
+    : [['acompanhamento', 'Minhas turmas'], ['tarefas', 'Tarefas'], ['conta', 'Minha conta']];
   $('#root').innerHTML = `<div class="app"><aside><div class="brand"><img src="${BASE}/icons/icon-192.png" alt=""><span>Walk n' Talk<small>Administração · v${VERSION}</small></span></div>
     <nav aria-label="Seções">${items.map(([k, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
     <div class="foot"><span>${esc(me.name)}<br>${esc(me.email)}</span><a class="btn sm" href="${BASE}/">Abrir o app</a><button class="btn sm" data-a="logout">Sair</button></div></aside>
@@ -120,7 +120,7 @@ const V = {};
 V.painel = async () => {
   const s = await api('GET', '/api/admin/stats'); const mx = Math.max(1, ...s.days.map(d => Math.max(d.ai, d.voiceMin)));
   return `<div class="head"><div><h1>Painel</h1><p>Visão geral do Walk n' Talk.</p></div><a class="btn" href="${BASE}/api/admin/export.csv">Exportar alunos (CSV)</a></div>
-  <div class="tiles"><div class="tile"><b>${s.users}</b><span>contas</span></div><div class="tile"><b>${s.active7d}</b><span>ativas em 7 dias</span></div><div class="tile"><b>${s.byRole.aluno}</b><span>alunos</span></div><div class="tile"><b>${s.byRole.professor}</b><span>professores</span></div><div class="tile"><b>${s.turmas}</b><span>turmas</span></div><div class="tile"><b>${s.liveCalls}</b><span>chamadas de voz agora</span></div></div>
+  <div class="tiles"><div class="tile"><b>${s.users}</b><span>contas</span></div><div class="tile"><b>${s.active7d}</b><span>ativas em 7 dias</span></div><div class="tile"><b>${s.byRole.aluno}</b><span>alunos</span></div><div class="tile"><b>${s.byRole.professor}</b><span>professores</span></div><div class="tile"><b>${s.turmas}</b><span>turmas</span></div><div class="tile"><b>${s.liveCalls}</b><span>chamadas de voz agora</span></div><div class="tile"><b>${s.tasks}</b><span>tarefas passadas</span></div><div class="tile"><b>${s.lastBackup ? when(s.lastBackup.at) : '—'}</b><span>última cópia de segurança</span></div></div>
   <div class="grid g2" style="margin-top:16px"><section class="card"><h2>Uso nos últimos 30 dias</h2><div class="legend" style="margin-top:6px"><span><i style="background:var(--ac)"></i>pedidos à IA</span><span><i style="background:#e2632a"></i>minutos de voz</span></div>
     <div class="bars" role="img" aria-label="Uso diário">${s.days.length ? s.days.map(d => `<i style="height:${d.ai / mx * 100}%" title="${d.day}: ${d.ai} IA"></i><i class="v" style="height:${d.voiceMin / mx * 100}%" title="${d.day}: ${d.voiceMin} min de voz"></i>`).join('') : '<span class="muted small">Sem uso registrado ainda.</span>'}</div></section>
   <section class="card"><h2>Integrações</h2>${intRows(s.integrations)}<p class="small muted">As chaves ficam no arquivo .env do servidor. Conteúdo próprio da escola: ${s.customStages} etapa(s).</p></section></div>`;
@@ -164,6 +164,41 @@ V.acompanhamento = async () => {
     ${t.students.map(s => `<tr><td data-l="Aluno"><b>${esc(s.name)}</b><br><span class="small muted">${esc(s.email)}</span></td><td class="num" data-l="Etapas">${s.progress?.validated ?? 0}</td><td class="num" data-l="Tentativas">${s.progress?.attempts ?? 0}</td><td class="num" data-l="Média">${s.progress?.avg != null ? s.progress.avg + '%' : '—'}</td>
       <td data-l="Frágeis">${(s.progress?.weak || []).map(w => `<span class="chip ${w.s < 78 ? 'bad' : ''}">${esc(w.k)} ${w.s}%</span>`).join(' ') || '—'}</td><td class="small" data-l="Última prática">${when(s.lastPractice)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum aluno nesta turma ainda. Compartilhe o código.</p>'}</section>`).join('') || '<p class="muted">Nenhuma turma atribuída a você.</p>'}`;
 };
+V.tarefas = async () => {
+  const [{ tasks, turmas }, content] = await Promise.all([api('GET', '/api/teacher/tasks'), api('GET', '/api/content').then(r => r.content).catch(() => ({}))]);
+  if (!cache.catalog) cache.catalog = await fetch(BASE + '/catalog.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  cache.taskContent = content;
+  const tc = turmas.find(t => t.code === cache.tt) ? cache.tt : turmas[0]?.code; cache.tt = tc;
+  const tur = turmas.find(t => t.code === tc);
+  const form = turmas.length ? `<section class="card grid"><h2>Nova tarefa</h2><form class="grid" id="newtask">
+    <div class="grid g2"><label>Turma<select id="nt-turma">${turmas.map(t => `<option value="${esc(t.code)}" ${t.code === tc ? 'selected' : ''}>${esc(t.name)} · ${esc(t.code)} · ${LANGS[t.lang]}</option>`).join('')}</select></label>
+    <label>Prazo (opcional)<input type="date" id="nt-due"></label>
+    <label>Título<input type="text" id="nt-title" maxlength="80" required placeholder="Ex.: Reunião de planejamento"></label>
+    <label>Orientação (opcional)<input type="text" id="nt-note" maxlength="300" placeholder="Ex.: Grave até passar de 85% em cada frase"></label></div>
+    <div><div class="row between"><b class="small">Etapas da rota de ${LANGS[tur.lang]}</b><span class="row"><button type="button" class="btn sm" data-a="task-none">Limpar</button></span></div>
+      <div id="nt-items" class="grid g2" style="margin-top:8px">${taskPicker(tur.lang)}</div></div>
+    <div class="row"><button class="btn pri" type="submit">Passar tarefa</button><span class="small muted">A etapa conta como entregue quando o aluno passa de 85% nela. O progresso vem da conta do aluno.</span></div></form></section>`
+    : `<section class="card"><p class="muted">${me.role === 'admin' ? 'Crie uma turma antes de passar tarefas.' : 'Nenhuma turma atribuída a você. Peça ao administrador.'}</p></section>`;
+  return `<div class="head"><div><h1>Tarefas</h1><p>Dever de casa com etapas da rota. Os alunos veem as tarefas na tela inicial do app.</p></div></div>${form}
+  <div class="grid" style="margin-top:16px">${tasks.map(t => { const late = t.due && new Date(t.due + 'T23:59:59') < Date.now();
+    return `<section class="card grid" data-task="${t.id}"><div class="row between"><div><h2>${esc(t.title)}</h2><div class="small muted">${esc(t.turmaName)} · ${esc(t.turma)} · ${LANGS[t.lang]}${t.due ? ` · prazo ${new Date(t.due + 'T12:00:00').toLocaleDateString('pt-BR')}` : ''}</div></div>
+      <span class="row"><span class="chip ${t.students.length && t.complete === t.students.length ? 'ok' : late ? 'bad' : 'ac'}">${t.complete} de ${t.students.length} concluíram</span><button class="btn sm danger" data-a="deltask">Excluir</button></span></div>
+      ${t.note ? `<p class="small" style="margin:0">${esc(t.note)}</p>` : ''}
+      <div class="row">${t.items.map(k => `<span class="chip">${esc(stageName(t.lang, k))}</span>`).join('')}</div>
+      ${t.students.length ? `<details><summary class="small" style="cursor:pointer;font-weight:650">Alunos</summary><div class="scroll"><table class="stack" style="margin-top:6px"><thead><tr><th>Aluno</th><th class="num">Etapas</th></tr></thead><tbody>${t.students.sort((a, b) => a.done - b.done).map(s => `<tr><td data-l="Aluno">${esc(s.name)}</td><td class="num" data-l="Etapas"><span class="chip ${s.done === s.total ? 'ok' : s.done ? '' : late ? 'bad' : ''}">${s.done}/${s.total}</span></td></tr>`).join('')}</tbody></table></div></details>` : '<p class="small muted" style="margin:0">Nenhum aluno na turma ainda.</p>'}</section>`; }).join('') || '<p class="muted">Nenhuma tarefa ainda.</p>'}</div>`;
+};
+function stagesOf(lang) {
+  const out = [];
+  for (const g of Object.keys(GOALS)) {
+    const base = cache.catalog?.routes?.[lang]?.[g] || [], extra = cache.taskContent?.[lang]?.[g] || [];
+    [...base, ...extra.map(x => ({ ...x, school: true }))].forEach((x, i) => out.push({ k: `${g}.${i}`, g, t: x.t, s: x.s, school: !!x.school }));
+  }
+  return out;
+}
+const stageName = (lang, k) => { const x = stagesOf(lang).find(y => y.k === k); return x ? `${GOALS[x.g]}: ${x.t}` : k; };
+const taskPicker = lang => { const list = stagesOf(lang); if (!list.length) return '<p class="small muted">Catálogo indisponível. Rode npm run build.</p>';
+  return Object.keys(GOALS).map(g => `<fieldset style="border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0"><legend class="small" style="font-weight:700;padding:0 4px">${GOALS[g]}</legend>${list.filter(x => x.g === g).map(x => `<label class="row small" style="font-weight:500;flex-wrap:nowrap;align-items:flex-start;padding:3px 0"><input type="checkbox" value="${x.k}" style="margin-top:3px"><span><b>${esc(x.t)}</b>${x.school ? ' <span class="chip">escola</span>' : ''}<br><span class="muted">${esc(x.s)}</span></span></label>`).join('')}</fieldset>`).join(''); };
+
 V.conteudo = async () => {
   const { content } = await api('GET', '/api/admin/content'); cache.content = content;
   const lang = cache.cl || 'en', goal = cache.cg || 'career'; const list = (content[lang] && content[lang][goal]) || [];
@@ -192,11 +227,18 @@ V.config = async () => {
     <label>IA por visitante<input type="number" min="0" max="10000" id="q-guestAiPerDay" value="${s.quotas.guestAiPerDay}"></label><label>Voz por visitante (min)<input type="number" min="0" max="10000" id="q-guestVoiceMinPerDay" value="${s.quotas.guestVoiceMinPerDay}"></label></div>
     <p class="small muted">Professores têm o triplo; administradores, sem limite.</p></section>
   <section class="card grid"><h2>Professores ao vivo</h2><p class="small muted" style="margin:0">Nome e link de sala externa por idioma (opcional). Com a Agora ativa, a sala de vídeo abre dentro do app.</p>
-    ${Object.entries(LANGS).map(([k, l]) => `<div class="grid g2"><label>${l}: nome<input type="text" id="lv-${k}-name" value="${esc(s.live?.[k]?.name || '')}"></label><label>${l}: link https<input type="url" id="lv-${k}-link" value="${esc(s.live?.[k]?.link || '')}"></label></div>`).join('')}</section></div>`;
+    ${Object.entries(LANGS).map(([k, l]) => `<div class="grid g2"><label>${l}: nome<input type="text" id="lv-${k}-name" value="${esc(s.live?.[k]?.name || '')}"></label><label>${l}: link https<input type="url" id="lv-${k}-link" value="${esc(s.live?.[k]?.link || '')}"></label></div>`).join('')}</section>
+  <section class="card grid" style="grid-column:1/-1"><div class="row between"><h2>Termo de uso e privacidade (LGPD)</h2><span class="chip ac">versão ${s.terms.version}${s.terms.updated ? ' · ' + when(s.terms.updated) : ''}</span></div>
+    <p class="small muted" style="margin:0">O texto aparece no cadastro e em Minha conta. Ao salvar uma mudança, a versão sobe e todas as contas aceitam de novo antes de usar a voz ao vivo e a sala de vídeo. Revise o modelo com o jurídico da escola e preencha o contato do encarregado de dados. Deixe vazio para voltar ao modelo padrão.</p>
+    <textarea id="cfg-terms" style="min-height:320px;font:13px/1.55 ui-monospace,Menlo,monospace">${esc(s.terms.text)}</textarea></section></div>`;
 };
 V.integracoes = async () => {
-  const [s, u] = await Promise.all([api('GET', '/api/admin/stats'), api('GET', '/api/admin/usage')]);
-  return `<div class="head"><div><h1>Integrações e uso</h1><p>Status das chaves do servidor, testes e consumo por pessoa.</p></div></div>
+  const [s, u, b] = await Promise.all([api('GET', '/api/admin/stats'), api('GET', '/api/admin/usage'), api('GET', '/api/admin/backups')]);
+  const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  return `<div class="head"><div><h1>Integrações e backup</h1><p>Status das chaves do servidor, cópias de segurança e consumo por pessoa.</p></div></div>
+  <section class="card grid" style="margin-bottom:16px"><div class="row between"><h2>Cópias de segurança</h2><button class="btn pri" data-a="backup-now">Criar cópia agora</button></div>
+    <p class="small muted" style="margin:0">O servidor faz uma cópia por dia e guarda as últimas ${b.keep}. Cada arquivo tem contas (com senhas cifradas), turmas, tarefas, configurações, chat e progresso: guarde-o em local seguro. Para restaurar, veja “Dados e backup” no README (o comando é <code>node server.js restore arquivo.json.gz</code>, com o app parado).</p>
+    <div class="scroll"><table><thead><tr><th>Arquivo</th><th>Criado em</th><th class="num">Tamanho</th><th></th></tr></thead><tbody>${b.backups.map(x => `<tr><td>${esc(x.name)}</td><td class="small">${when(x.at)}</td><td class="num">${kb(x.size)}</td><td><a class="btn sm" href="${BASE}/api/admin/backups/${encodeURIComponent(x.name)}">Baixar</a></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhuma cópia ainda. A primeira sai alguns segundos depois de o servidor iniciar.</td></tr>'}</tbody></table></div></section>
   <div class="grid g2"><section class="card grid"><h2>Integrações</h2>${intRows(s.integrations)}<div class="row"><button class="btn" data-a="test-ai">Testar IA</button><button class="btn" data-a="test-agora">Testar Agora</button></div><div id="test-out" class="small" role="status"></div></section>
   <section class="card"><h2>Maior consumo (30 dias)</h2><div class="scroll"><table><thead><tr><th>Quem</th><th class="num">IA</th><th class="num">Voz (min)</th></tr></thead><tbody>${u.top.map(r => `<tr><td>${esc(r.who)}</td><td class="num">${r.ai}</td><td class="num">${r.voiceMin}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Sem uso ainda.</td></tr>'}</tbody></table></div></section></div>`;
 };
@@ -209,7 +251,7 @@ V.conta = async () => `<div class="head"><div><h1>Minha conta</h1><p>${me.mustCh
 
 // ---------------------------------------------------------------- navegação e ações
 async function go() {
-  const allowed = me.role === 'admin' ? Object.keys(V) : ['acompanhamento', 'conta'];
+  const allowed = me.role === 'admin' ? Object.keys(V) : ['acompanhamento', 'tarefas', 'conta'];
   view = allowed.includes(location.hash.slice(1)) ? location.hash.slice(1) : allowed[0];
   shell('<p class="muted">Carregando…</p>');
   $('nav a[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -238,11 +280,14 @@ document.addEventListener('click', async e => {
     if (a === 'savecfg') {
       const s = cache.settings; const get = p => document.querySelector(`[data-set="${p}"]`).getAttribute('aria-checked') === 'true';
       const live = {}; for (const k of Object.keys(LANGS)) live[k] = { name: $(`#lv-${k}-name`).value, link: $(`#lv-${k}-link`).value };
-      await api('PUT', '/api/admin/settings', { registration: $('#cfg-reg').value, guestAccess: get('guestAccess'), announcement: $('#cfg-ann').value,
+      const r = await api('PUT', '/api/admin/settings', { registration: $('#cfg-reg').value, guestAccess: get('guestAccess'), announcement: $('#cfg-ann').value, termsText: $('#cfg-terms').value,
         features: { ai: get('features.ai'), voice: get('features.voice'), video: get('features.video'), chat: get('features.chat') },
         quotas: Object.fromEntries(['aiPerDay', 'voiceMinPerDay', 'guestAiPerDay', 'guestVoiceMinPerDay'].map(k => [k, +$('#q-' + k).value])), live });
-      toast('Configurações salvas'); return;
+      toast(r.settings.terms.version !== s.terms.version ? `Configurações salvas · termo na versão ${r.settings.terms.version}` : 'Configurações salvas'); go(); return;
     }
+    if (a === 'backup-now') { b.disabled = true; const r = await api('POST', '/api/admin/backups'); toast(`Cópia ${r.backup.name} criada`); go(); return; }
+    if (a === 'deltask') { if (b.dataset.c !== '1') { b.dataset.c = '1'; b.textContent = 'Confirmar exclusão'; return; } await api('DELETE', '/api/teacher/tasks/' + b.closest('[data-task]').dataset.task); toast('Tarefa excluída'); go(); return; }
+    if (a === 'task-all' || a === 'task-none') { document.querySelectorAll('#nt-items input[type=checkbox]').forEach(c => { c.checked = a === 'task-all'; }); return; }
     if (a === 'test-ai' || a === 'test-agora') { $('#test-out').textContent = 'Testando…'; const r = await api('POST', '/api/admin/test/' + a.slice(5)); $('#test-out').textContent = a === 'test-ai' ? `IA respondeu "${r.reply}" em ${r.ms} ms.` : `Agora: ${r.note}`; return; }
   } catch (err) { if (a === 'savestages') $('#c-err').textContent = err.message; else if (a?.startsWith('test')) $('#test-out').textContent = 'Falhou: ' + err.message; else toast(err.message); }
 });
@@ -253,6 +298,7 @@ document.addEventListener('change', async e => {
     if (tr && el.dataset.f === 'turmas') { await api('PATCH', '/api/admin/users/' + tr.dataset.id, { turmas: el.value.split(/[\s,]+/).filter(Boolean) }); toast('Turmas atualizadas'); }
     if (tc && el.dataset.f === 'teacherId') { await api('PATCH', '/api/admin/turmas/' + tc.dataset.code, { teacherId: el.value }); toast('Professor definido'); }
     if (el.id === 'c-lang' || el.id === 'c-goal') { cache.cl = $('#c-lang').value; cache.cg = $('#c-goal').value; go(); }
+    if (el.id === 'nt-turma') { cache.tt = el.value; go(); }
   } catch (err) { toast(err.message); go(); }
 });
 document.addEventListener('submit', async e => {
@@ -263,6 +309,11 @@ document.addEventListener('submit', async e => {
     if (f.id === 'mypass') { $('#mp-err').textContent = ''; try { const r = await api('PATCH', '/api/me', { currentPassword: $('#mp-cur').value, password: $('#mp-new').value }); me = r.user; f.reset(); toast('Senha alterada'); go(); } catch (err) { $('#mp-err').textContent = err.message; } }
     if (f.id === 'search') { cache.q = $('#q').value; go(); }
     if (f.id === 'newuser') { const r = await api('POST', '/api/admin/users', { name: $('#nu-name').value, email: $('#nu-email').value, role: $('#nu-role').value, turmas: $('#nu-turma').value ? [$('#nu-turma').value] : [] }); $('#nu-out').innerHTML = `<p>Conta criada para <b>${esc(r.user.email)}</b>. Senha temporária: <span class="pw">${esc(r.tempPassword)}</span></p>`; f.reset(); }
+    if (f.id === 'newtask') {
+      const items = [...document.querySelectorAll('#nt-items input:checked')].map(c => c.value);
+      await api('POST', '/api/teacher/tasks', { turma: $('#nt-turma').value, title: $('#nt-title').value, note: $('#nt-note').value, due: $('#nt-due').value, items });
+      toast(`Tarefa passada com ${items.length} etapa(s)`); go();
+    }
     if (f.id === 'newturma') { const r = await api('POST', '/api/admin/turmas', { name: $('#nt-name').value, code: $('#nt-code').value, lang: $('#nt-lang').value, teacherId: $('#nt-prof').value }); toast(`Turma ${r.turma.code} criada`); go(); }
   } catch (err) { if (f.id === 'login') loginView(err.message); else toast(err.message); }
 });

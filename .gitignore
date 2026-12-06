@@ -12,4 +12,5 @@ public/index.html
 public/admin.html
 public/sw.js
 public/manifest.webmanifest
+public/catalog.json
 public/vendor/
