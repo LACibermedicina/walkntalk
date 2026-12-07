@@ -63,12 +63,13 @@ const App = (() => {
     if (Avatar.mount(el)) el.querySelector('.loading')?.remove();
     else if (texCache[S.lang]) fallbackStage(texCache[S.lang]);
   }
+  const voicePitch = (lang = S.lang) => S.pitch?.[lang] ?? LANGS[lang].vp ?? 1;
   function setTalking(on) { $$('.stage .badge').forEach(b => b.classList.toggle('talk', on)); }
   async function say(text, opts = {}) {
     const lang = opts.lang || S.lang;
     setTalking(true);
     const r = S.profile === 'dyslexia' && !opts.rate ? Math.min(S.rate, .85) : (opts.rate || S.rate);
-    await Engine.speak(text, { lang, rate: r, py: opts.py, engine: S.engine === 'claude' ? 'claude' : 'auto', voice: S.voices[lang] });
+    await Engine.speak(text, { lang, rate: r, py: opts.py, engine: S.engine === 'claude' ? 'claude' : 'auto', voice: S.voices[lang], pitch: S.pitch?.[lang] });
     setTalking(false);
   }
 
@@ -1156,6 +1157,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
         <div class="opts" role="radiogroup" aria-label="Método">${Object.entries(MODES).map(([k, o]) => opt('set-mode', S.mode, k, o)).join('')}</div>
         <div class="field"><span class="lbl">Meta diária</span><div class="seg" role="group" aria-label="Meta diária">${[5, 10, 15, 20].map(m => `<button aria-pressed="${S.daily === m}" data-act="set-daily" data-v="${m}">${m} min</button>`).join('')}</div></div></section>
       <section class="card form"><div><h2>Voz e áudio</h2><p class="muted small" style="margin-top:4px">Voz do modelo nativo em ${esc(LG().name.toLowerCase())}.</p></div>
+        <div class="field"><label for="pitch">Tom da voz: <span class="num" id="pitch-v">${voicePitch() < .9 ? 'grave' : voicePitch() > 1.1 ? 'agudo' : 'natural'} (${voicePitch().toFixed(2).replace('.', ',')})</span></label><input type="range" id="pitch" min="0.5" max="1.3" step="0.05" value="${voicePitch()}"><span class="hint">Menor = mais grave.${LG().vp ? ` Padrão de ${esc(T().name)}: ${String(LG().vp).replace('.', ',')}.` : ''}</span></div>
         <div class="field"><label for="rate">Velocidade da voz: <span class="num" id="rate-v">${S.rate.toFixed(2).replace('.', ',')}×</span></label><input type="range" id="rate" min="0.6" max="1.2" step="0.05" value="${S.rate}"></div>
         <div class="field"><span class="lbl">Motor de voz</span><div class="seg" role="group"><button aria-pressed="${S.engine !== 'claude'}" data-act="set-engine" data-v="auto">Vozes do navegador</button><button aria-pressed="${S.engine === 'claude'}" data-act="set-engine" data-v="claude" ${env.ctts ? '' : 'disabled title="Disponível no Claude"'}>Voz do Claude</button></div></div>
         <div class="field"><label for="voice">Voz do navegador</label><select id="voice" ${voices.length ? '' : 'disabled'}>${voices.length ? voices.map(v => { const g = Engine.voiceGender(v); return `<option value="${esc(v.voiceURI)}" ${cur && cur.voiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)}${g ? g === 'm' ? ' · masculina' : ' · feminina' : ''})</option>`; }).join('') : '<option>Nenhuma voz instalada para este idioma</option>'}</select>${LG().approx ? '<span class="hint">Guarani usa uma voz em espanhol como aproximação.</span>' : ''}${voices.length && LG().vg && !voices.some(v => Engine.voiceGender(v) === LG().vg) ? `<span class="hint">Este aparelho não tem voz ${LG().vg === 'm' ? 'masculina' : 'feminina'} para ${esc(LG().name.toLowerCase())}; a voz foi ajustada no tom. No Windows, instale vozes em Configurações › Hora e idioma › Fala; no celular, nas configurações de texto para fala.</span>` : ''}${S.voices[S.lang] ? `<button class="linkish small" data-act="voice-auto" style="margin-top:4px">Voltar à voz padrão do professor</button>` : ''}</div>
@@ -1348,7 +1350,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     'acc-tab': el => { accTab = el.dataset.t; renderAccount(); },
     'acc-logout': async () => { try { await AgoraLink.call('POST', '/api/auth/logout'); } catch (e) { } Store.user = null; if (Engine.env.backend) Engine.env.backend.user = null; tasks = []; renderAccBtn(); renderAccount(); refreshEnv(); if (view === 'hoje') { render('hoje'); mountAvatar(); } if (view === 'estudio' && S.studioTab === 'live') { leaveRoom(); joinRoom(); } toast('Você saiu da conta. O progresso continua neste aparelho.'); },
     'go-ajustes': () => { closeDialogs(); go('ajustes'); },
-    'voice-auto': () => { delete S.voices[S.lang]; save(); render('ajustes'); say(LG().greet, { py: LG().greetPy }); },
+    'voice-auto': () => { delete S.voices[S.lang]; if (S.pitch) delete S.pitch[S.lang]; save(); render('ajustes'); say(LG().greet, { py: LG().greetPy }); },
     'terms-open': el => openTerms(el.dataset.m || 'read'),
     'terms-close': () => $('#dlg-terms').close(),
     'terms-accept': el => acceptTerms(el.dataset.m),
@@ -1384,12 +1386,14 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
       if (/^acc-/.test(f.dataset.form)) accSubmit(f.dataset.form);
     });
     document.addEventListener('input', e => {
+      if (e.target.id === 'pitch') { (S.pitch ||= {})[S.lang] = +e.target.value; const p = +e.target.value; $('#pitch-v').textContent = `${p < .9 ? 'grave' : p > 1.1 ? 'agudo' : 'natural'} (${p.toFixed(2).replace('.', ',')})`; save(); }
       if (e.target.id === 'rate') { S.rate = +e.target.value; $('#rate-v').textContent = S.rate.toFixed(2).replace('.', ',') + '×'; save(); }
       if (e.target.id === 'uname') { S.name = e.target.value.slice(0, 40); save(); }
       if (e.target.id === 'turma') { S.turma = e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24); save(); if (room || chat) leaveRoom(); }
       if (e.target.id === 'lv-name' || e.target.id === 'lv-link') { const lv = S.live[S.lang] ||= {}; lv.name = $('#lv-name').value.slice(0, 60); lv.link = $('#lv-link').value.trim().slice(0, 300); save(); }
     });
     document.addEventListener('change', async e => {
+      if (e.target.id === 'pitch') say(LG().greet, { py: LG().greetPy });
       if (e.target.id === 'voice') { S.voices[S.lang] = e.target.value; save(); say(LG().greet, { py: LG().greetPy }); }
       if (e.target.id === 'rem-hour' && Store.user?.reminder?.on) { try { const r = await AgoraLink.call('PUT', '/api/me/reminder', { hour: +e.target.value, tz: new Date().getTimezoneOffset() }); Store.user = r.user; toast(`Lembrete às ${e.target.value}h`); renderAccount(); } catch (err) { toast(err.message); } }
       if (e.target.id === 'lab-file' && e.target.files[0]) {

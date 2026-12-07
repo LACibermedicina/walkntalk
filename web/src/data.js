@@ -13,7 +13,7 @@ const GOALS = {
 };
 
 const LANGS = {
-  en: { code: 'en', vg: 'm', name: 'Inglês', native: 'English', bcp: 'en-US', voices: ['en-US', 'en-GB', 'en'], recog: 'en-US', ttsLang: 'en', accent: '#6b4cf5', accentInk: '#ffffff',
+  en: { code: 'en', vg: 'm', vp: .8, name: 'Inglês', native: 'English', bcp: 'en-US', voices: ['en-US', 'en-GB', 'en'], recog: 'en-US', ttsLang: 'en', accent: '#6b4cf5', accentInk: '#ffffff',
     greet: "Hi, I'm Fábio! Ready to practice out loud today?", greetPt: 'Oi, eu sou o Fábio! Pronto para praticar em voz alta hoje?',
     praise: ['Excellent!', 'Great job!', 'Almost there. Try once more.'] },
   es: { code: 'es', vg: 'f', name: 'Espanhol', native: 'Español', bcp: 'es-MX', voices: ['es-MX', 'es-US', 'es-419', 'es-ES', 'es'], recog: 'es-MX', ttsLang: 'es', accent: '#2453c9', accentInk: '#ffffff',

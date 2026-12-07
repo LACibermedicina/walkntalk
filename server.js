@@ -165,8 +165,8 @@ function agentBody(ctx, channel, agentUid, userUid) {
   const llmCommon = { system_messages: [{ role: 'system', content: voicePrompt(ctx) }], greeting_message: L.greeting, failure_message: '…', max_history: 24 };
   if (CFG.anthropicKey) props.llm = { url: CFG.anthropicBase + '/v1/messages', api_key: CFG.anthropicKey, headers: '{"anthropic-version":"2023-06-01"}', style: 'anthropic', params: { model: CFG.voiceModel, max_tokens: 220 }, ...llmCommon };
   else { presets.push('openai_gpt_4_1_mini'); props.llm = llmCommon; }
-  if (CFG.azureKey) props.tts = { vendor: 'microsoft', params: { key: CFG.azureKey, region: CFG.azureRegion, voice_name: L.azureVoice, speed: ctx.profile === 'dyslexia' ? 0.85 : 1 } };
-  else { presets.push('openai_tts_1'); props.tts = { params: { voice: L.openaiVoice } }; }
+  if (CFG.azureKey) props.tts = { vendor: 'microsoft', params: { key: CFG.azureKey, region: CFG.azureRegion, voice_name: E['AZURE_VOICE_' + (ctx.lang || 'en').toUpperCase()] || L.azureVoice, speed: ctx.profile === 'dyslexia' ? 0.85 : 1 } };
+  else { presets.push('openai_tts_1'); props.tts = { params: { voice: E['OPENAI_VOICE_' + (ctx.lang || 'en').toUpperCase()] || L.openaiVoice } }; }
   const b = { name: `wnt-${ctx.lang}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`, properties: props };
   if (presets.length) b.preset = presets.join(',');
   return b;

@@ -2,7 +2,7 @@
    Cada idioma define: locale de reconhecimento, voz neural Azure, voz/idioma alternativos
    (presets gerenciados pela Agora) e a saudação inicial. */
 const LANGS = {
-  en: { name: 'inglês', native: 'English', teacher: 'Prof. Fábio', azureAsr: 'en-US', azureVoice: 'en-US-AndrewMultilingualNeural', dgLang: 'en', dgPreset: 'deepgram_nova_3', openaiVoice: 'onyx',
+  en: { name: 'inglês', native: 'English', teacher: 'Prof. Fábio', azureAsr: 'en-US', azureVoice: 'en-US-ChristopherNeural', dgLang: 'en', dgPreset: 'deepgram_nova_3', openaiVoice: 'onyx',
     greeting: "Hi, I'm Fábio! Let's talk. How are you today?" },
   es: { name: 'espanhol', native: 'Español', teacher: 'Profa. Lucía', azureAsr: 'es-MX', azureVoice: 'es-MX-DaliaNeural', dgLang: 'es', dgPreset: 'deepgram_nova_3', openaiVoice: 'nova',
     greeting: '¡Hola, soy Lucía! ¿Cómo estás hoy?' },

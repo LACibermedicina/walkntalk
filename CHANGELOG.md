@@ -2,7 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em [SemVer](https://semver.org/lang/pt-BR/).
 
-## [0.4.1] - 2026-12-06
+## [0.4.2] - 2026-12-06
+
+### Alterado
+- **Voz do Prof. Fábio mais grave.** No navegador, o tom padrão dele passa a 0,8 e o app prefere vozes masculinas graves (Christopher, Davis, Guy, Brian, Daniel, "Google UK English Male"…). Na voz ao vivo com Azure, Andrew deu lugar a `en-US-ChristopherNeural`; sem Azure continua `onyx`, a mais grave da OpenAI.
+- Ajustes ganhou o controle **Tom da voz** por idioma ("Voltar à voz padrão do professor" também restaura o tom).
+- `AZURE_VOICE_<IDIOMA>` e `OPENAI_VOICE_<IDIOMA>` trocam a voz de um professor na voz ao vivo sem mexer no código (ex.: `AZURE_VOICE_EN=en-US-DavisNeural`).
+
+ - 2026-12-06
 
 ### Alterado
 - **Voz do Prof. Fábio masculina:** na prática com o professor 3D, o app escolhe a voz do navegador pelo gênero do professor (Fábio e Marco: masculina; Lucía, Anna, Mei e Arasy: feminina), reconhecendo as vozes do Windows/Edge, Apple, Google e Android. Antes, o inglês usava a primeira voz "natural" ou do Google, quase sempre feminina.

@@ -54,7 +54,8 @@ const Engine = (() => {
   function pickVoice(lang, wanted) {
     const list = voicesFor(lang), g = LANGS[lang].vg;
     const exact = list.find(v => v.voiceURI === wanted); if (exact) return exact;
-    const score = v => { const vg = voiceGender(v); return (g && vg === g ? 20 : g && vg && vg !== g ? -20 : 0) + (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google|online/i.test(v.name) ? 1 : 0) - list.indexOf(v) * .01; };
+    const DEEP = /\b(christopher|davis|guy|brian|daniel|arthur|roger|eric|david|fred|google uk english male|cosimo|diego)\b/i;
+    const score = v => { const vg = voiceGender(v); return (g && vg === g ? 20 : g && vg && vg !== g ? -20 : 0) + (g === 'm' && DEEP.test(v.name) ? 3 : 0) + (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google|online/i.test(v.name) ? 1 : 0) - list.indexOf(v) * .01; };
     return list.slice().sort((a, b) => score(b) - score(a))[0] || null;
   }
 
@@ -97,9 +98,12 @@ const Engine = (() => {
       const v = pickVoice(lang, opts.voice);
       if (v) u.voice = v;
       u.lang = v ? v.lang : LANGS[lang].bcp;
-      // sem nenhuma voz do gênero do professor no aparelho: deixa a voz um pouco mais grave (ou aguda)
+      // tom: o do aluno em Ajustes, senão o do professor (Fábio: mais grave); sem voz do gênero do professor
+      // no aparelho, a voz disponível fica ainda mais grave (ou aguda)
       const want = LANGS[lang].vg, has = want && voicesFor(lang).some(x => voiceGender(x) === want);
-      u.rate = rate; u.pitch = v && !opts.voice && want && !has && voiceGender(v) && voiceGender(v) !== want ? (want === 'm' ? .78 : 1.15) : 1;
+      let pitch = opts.pitch ?? LANGS[lang].vp ?? 1;
+      if (opts.pitch == null && v && !opts.voice && want && !has && voiceGender(v) && voiceGender(v) !== want) pitch = want === 'm' ? Math.min(pitch, .7) : Math.max(pitch, 1.15);
+      u.rate = rate; u.pitch = Math.max(.5, Math.min(1.5, pitch));
       let lip = null;
       u.onstart = () => { lip = Avatar.speakStart(vis, rate); };
       u.onboundary = e => { if (lip && e.name !== 'sentence') { lip.syncChar(map ? map[e.charIndex] ?? 0 : e.charIndex); if (Math.random() < .3) Avatar.emphasize(); } };

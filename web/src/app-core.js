@@ -24,7 +24,7 @@ const rid = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 const DEF = () => ({
   v: 1, onboarded: false, name: '', turma: '', ui: 'simple', tours: {}, lang: 'en', profile: 'standard', mode: 'hybrid', daily: 10, rate: 1, engine: 'auto', voices: {},
   a11y: { rm: false, hc: false, fs: 1, dys: false }, hideTr: false, role: 'aluno', live: {}, room: rid(), studioTab: 'avatar', studioMode: 'script',
-  xp: 0, days: {}, today: { d: '', oral: 0, lab: 0, studio: 0 }, langs: {}, avOk: 0, upd: 0
+  xp: 0, days: {}, today: { d: '', oral: 0, lab: 0, studio: 0 }, langs: {}, avOk: 0, pitch: {}, upd: 0
 });
 function merge(base, src) { for (const k in src) { if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) merge(base[k], src[k]); else base[k] = src[k]; } return base; }
 
