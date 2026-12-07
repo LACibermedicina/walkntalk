@@ -2,7 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em [SemVer](https://semver.org/lang/pt-BR/).
 
-## [0.4.0] - 2026-12-06
+## [0.4.1] - 2026-12-06
+
+### Alterado
+- **Voz do Prof. Fábio masculina:** na prática com o professor 3D, o app escolhe a voz do navegador pelo gênero do professor (Fábio e Marco: masculina; Lucía, Anna, Mei e Arasy: feminina), reconhecendo as vozes do Windows/Edge, Apple, Google e Android. Antes, o inglês usava a primeira voz "natural" ou do Google, quase sempre feminina.
+- Se o aparelho não tiver voz do gênero do professor, a voz disponível fica um pouco mais grave (ou aguda) e Ajustes explica como instalar uma.
+- Em Ajustes, cada voz mostra se é masculina ou feminina, e um link volta à voz padrão do professor.
+
+ - 2026-12-06
 
 ### Adicionado
 - **Tarefas da turma:** o professor (ou o administrador) passa etapas da rota como dever de casa, com prazo e orientação, em `/admin › Tarefas`. O aluno vê as tarefas na tela inicial, abre cada etapa com um toque e a etapa conta como entregue ao passar de 85%. O painel mostra quantos alunos concluíram e o andamento de cada um.

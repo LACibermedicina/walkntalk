@@ -39,9 +39,23 @@ const Engine = (() => {
     }
     return out;
   }
+  // gênero da voz pelo nome (a Web Speech API não informa): Windows/Edge, Apple, Google e Android
+  const MALE = /\b(male|man|guy|andrew|brian|christopher|eric|roger|steffan|davis|tony|jason|ryan|thomas|george|mark|david|james|william|liam|alex|daniel|fred|aaron|arthur|evan|nathan|tom|rishi|oliver|gordon|lee|reed|rocko|grandpa|ralph|albert|bruce|junior|luca|cosimo|diego|giuseppe|benigno|alessio|matteo|jorge|juan|pablo|alvaro|álvaro|raul|raúl|enrique|carlos|gonzalo|tomas|tomás|stefan|conrad|killian|markus|hans|yannick|yunxi|yunyang|yunjian|kangkang|liang|benjamin)\b/i;
+  const FEMALE = /\b(female|woman|samantha|victoria|karen|moira|tessa|fiona|veena|allison|ava|susan|zira|hazel|aria|jenny|michelle|emma|sonia|libby|natasha|serena|kathy|princess|nicky|catherine|joanna|salli|kimberly|kendra|ivy|amy|alice|elsa|isabella|federica|paola|alba|paulina|monica|mónica|sabina|helena|laura|dalia|elvira|marisol|esperanza|lucia|lucía|anna|hedda|katja|petra|amala|marlene|vicki|tingting|ting-ting|huihui|xiaoxiao|yaoyao|meijia|sinji|lili|xiaoyi|tania|elena)\b/i;
+  /** 'm', 'f' ou '' (desconhecido) */
+  function voiceGender(v) {
+    const n = v?.name || '';
+    if (MALE.test(n) || /-x-(iom|iol|tpd|gbd|rjs)-/i.test(n)) return 'm';
+    if (/-x-(sfg|tpc|tpf|iob|iog|gba|gbb|gbc|gbg)-/i.test(n)) return 'f';
+    if (FEMALE.test(n) || /^Google (US English|español|Deutsch|italiano|普通话|國語|粤語)/i.test(n)) return 'f';
+    return '';
+  }
+  /** voz escolhida pelo aluno; senão, a melhor do gênero do professor (Fábio e Marco: masculina) */
   function pickVoice(lang, wanted) {
-    const list = voicesFor(lang);
-    return list.find(v => v.voiceURI === wanted) || list.find(v => /natural|neural|premium|enhanced|google/i.test(v.name)) || list[0] || null;
+    const list = voicesFor(lang), g = LANGS[lang].vg;
+    const exact = list.find(v => v.voiceURI === wanted); if (exact) return exact;
+    const score = v => { const vg = voiceGender(v); return (g && vg === g ? 20 : g && vg && vg !== g ? -20 : 0) + (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google|online/i.test(v.name) ? 1 : 0) - list.indexOf(v) * .01; };
+    return list.slice().sort((a, b) => score(b) - score(a))[0] || null;
   }
 
   // mapeia índice de caractere do texto para o texto de visemas (pinyin)
@@ -83,7 +97,9 @@ const Engine = (() => {
       const v = pickVoice(lang, opts.voice);
       if (v) u.voice = v;
       u.lang = v ? v.lang : LANGS[lang].bcp;
-      u.rate = rate; u.pitch = 1;
+      // sem nenhuma voz do gênero do professor no aparelho: deixa a voz um pouco mais grave (ou aguda)
+      const want = LANGS[lang].vg, has = want && voicesFor(lang).some(x => voiceGender(x) === want);
+      u.rate = rate; u.pitch = v && !opts.voice && want && !has && voiceGender(v) && voiceGender(v) !== want ? (want === 'm' ? .78 : 1.15) : 1;
       let lip = null;
       u.onstart = () => { lip = Avatar.speakStart(vis, rate); };
       u.onboundary = e => { if (lip && e.name !== 'sentence') { lip.syncChar(map ? map[e.charIndex] ?? 0 : e.charIndex); if (Math.random() < .3) Avatar.emphasize(); } };
@@ -452,5 +468,5 @@ const Engine = (() => {
     try { return JSON.parse(m[0]); } catch (e) { return null; }
   }
 
-  return { env, aiOK, initCaps, onChange: f => (listeners.add(f), () => listeners.delete(f)), voicesFor, pickVoice, speak, stopSpeaking, listen, listening, evaluate, expected, tokens, toneOf, analyzeFile, ask, parseJSON, lexicalScore, sylls };
+  return { env, aiOK, initCaps, onChange: f => (listeners.add(f), () => listeners.delete(f)), voicesFor, pickVoice, voiceGender, speak, stopSpeaking, listen, listening, evaluate, expected, tokens, toneOf, analyzeFile, ask, parseJSON, lexicalScore, sylls };
 })();

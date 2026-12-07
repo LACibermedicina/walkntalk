@@ -13,22 +13,22 @@ const GOALS = {
 };
 
 const LANGS = {
-  en: { code: 'en', name: 'Inglês', native: 'English', bcp: 'en-US', voices: ['en-US', 'en-GB', 'en'], recog: 'en-US', ttsLang: 'en', accent: '#6b4cf5', accentInk: '#ffffff',
+  en: { code: 'en', vg: 'm', name: 'Inglês', native: 'English', bcp: 'en-US', voices: ['en-US', 'en-GB', 'en'], recog: 'en-US', ttsLang: 'en', accent: '#6b4cf5', accentInk: '#ffffff',
     greet: "Hi, I'm Fábio! Ready to practice out loud today?", greetPt: 'Oi, eu sou o Fábio! Pronto para praticar em voz alta hoje?',
     praise: ['Excellent!', 'Great job!', 'Almost there. Try once more.'] },
-  es: { code: 'es', name: 'Espanhol', native: 'Español', bcp: 'es-MX', voices: ['es-MX', 'es-US', 'es-419', 'es-ES', 'es'], recog: 'es-MX', ttsLang: 'es', accent: '#2453c9', accentInk: '#ffffff',
+  es: { code: 'es', vg: 'f', name: 'Espanhol', native: 'Español', bcp: 'es-MX', voices: ['es-MX', 'es-US', 'es-419', 'es-ES', 'es'], recog: 'es-MX', ttsLang: 'es', accent: '#2453c9', accentInk: '#ffffff',
     greet: '¡Hola, soy Lucía! ¿Practicamos en voz alta hoy?', greetPt: 'Olá, eu sou a Lucía! Vamos praticar em voz alta hoje?',
     praise: ['¡Excelente!', '¡Muy bien!', 'Casi. Inténtalo otra vez.'] },
-  it: { code: 'it', name: 'Italiano', native: 'Italiano', bcp: 'it-IT', voices: ['it-IT', 'it'], recog: 'it-IT', ttsLang: 'it', accent: '#a8761a', accentInk: '#ffffff',
+  it: { code: 'it', vg: 'm', name: 'Italiano', native: 'Italiano', bcp: 'it-IT', voices: ['it-IT', 'it'], recog: 'it-IT', ttsLang: 'it', accent: '#a8761a', accentInk: '#ffffff',
     greet: 'Ciao, sono Marco! Pronto per esercitarti ad alta voce?', greetPt: 'Oi, eu sou o Marco! Pronto para praticar em voz alta?',
     praise: ['Eccellente!', 'Molto bene!', 'Quasi. Riprova ancora.'] },
-  de: { code: 'de', name: 'Alemão', native: 'Deutsch', bcp: 'de-DE', voices: ['de-DE', 'de-AT', 'de-CH', 'de'], recog: 'de-DE', ttsLang: 'de', accent: '#167d9c', accentInk: '#ffffff',
+  de: { code: 'de', vg: 'f', name: 'Alemão', native: 'Deutsch', bcp: 'de-DE', voices: ['de-DE', 'de-AT', 'de-CH', 'de'], recog: 'de-DE', ttsLang: 'de', accent: '#167d9c', accentInk: '#ffffff',
     greet: 'Hallo, ich bin Anna! Wollen wir heute laut üben?', greetPt: 'Olá, eu sou a Anna! Vamos praticar em voz alta hoje?',
     praise: ['Ausgezeichnet!', 'Sehr gut!', 'Fast. Versuch es noch einmal.'] },
-  zh: { code: 'zh', name: 'Chinês', native: '中文', bcp: 'zh-CN', voices: ['zh-CN', 'cmn-Hans-CN', 'zh-TW', 'zh'], recog: 'zh-CN', ttsLang: 'zh', accent: '#c4321c', accentInk: '#ffffff',
+  zh: { code: 'zh', vg: 'f', name: 'Chinês', native: '中文', bcp: 'zh-CN', voices: ['zh-CN', 'cmn-Hans-CN', 'zh-TW', 'zh'], recog: 'zh-CN', ttsLang: 'zh', accent: '#c4321c', accentInk: '#ffffff',
     greet: '你好，我是梅老师！我们今天大声练习吧！', greetPy: 'nǐ hǎo, wǒ shì méi lǎo shī! wǒ men jīn tiān dà shēng liàn xí ba!', greetPt: 'Olá, eu sou a professora Mei! Vamos praticar em voz alta hoje!',
     praise: ['太棒了！', '很好！', '差一点，再试一次。'] },
-  gn: { code: 'gn', name: 'Guarani', native: "Avañe'ẽ", bcp: 'es-PY', voices: ['es-PY', 'es-AR', 'es-419', 'es-MX', 'es-US', 'es-ES', 'es'], recog: 'es-PY', ttsLang: 'es', accent: '#b84a17', accentInk: '#ffffff', approx: true,
+  gn: { code: 'gn', vg: 'f', name: 'Guarani', native: "Avañe'ẽ", bcp: 'es-PY', voices: ['es-PY', 'es-AR', 'es-419', 'es-MX', 'es-US', 'es-ES', 'es'], recog: 'es-PY', ttsLang: 'es', accent: '#b84a17', accentInk: '#ffffff', approx: true,
     greet: "Mba'éichapa! Che Arasy. Ñañe'ẽ hatãme ko'ãga.", greetPt: 'Olá! Eu sou a Arasy. Vamos falar em voz alta agora.',
     praise: ['Iporãiterei!', 'Iporã!', "Eñeha'ã jey."] }
 };
