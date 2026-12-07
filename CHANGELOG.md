@@ -2,7 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em [SemVer](https://semver.org/lang/pt-BR/).
 
-## [0.4.2] - 2026-12-06
+## [0.4.3] - 2026-12-06
+
+### Alterado
+- **Prof. Fábio usa a voz Aaron (en-US)** sempre que o aparelho a tiver (Mac, iPhone e iPad), com o tom 0,8. Nos outros aparelhos, continua a voz masculina mais grave disponível.
+
+ - 2026-12-06
 
 ### Alterado
 - **Voz do Prof. Fábio mais grave.** No navegador, o tom padrão dele passa a 0,8 e o app prefere vozes masculinas graves (Christopher, Davis, Guy, Brian, Daniel, "Google UK English Male"…). Na voz ao vivo com Azure, Andrew deu lugar a `en-US-ChristopherNeural`; sem Azure continua `onyx`, a mais grave da OpenAI.

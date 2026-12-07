@@ -55,7 +55,8 @@ const Engine = (() => {
     const list = voicesFor(lang), g = LANGS[lang].vg;
     const exact = list.find(v => v.voiceURI === wanted); if (exact) return exact;
     const DEEP = /\b(christopher|davis|guy|brian|daniel|arthur|roger|eric|david|fred|google uk english male|cosimo|diego)\b/i;
-    const score = v => { const vg = voiceGender(v); return (g && vg === g ? 20 : g && vg && vg !== g ? -20 : 0) + (g === 'm' && DEEP.test(v.name) ? 3 : 0) + (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google|online/i.test(v.name) ? 1 : 0) - list.indexOf(v) * .01; };
+    const pref = LANGS[lang].vpref || [];
+    const score = v => { const vg = voiceGender(v), pi = pref.findIndex(n => new RegExp(`\\b${n}\\b`, 'i').test(v.name)); return (pi >= 0 ? 40 - pi : 0) + (g && vg === g ? 20 : g && vg && vg !== g ? -20 : 0) + (g === 'm' && DEEP.test(v.name) ? 3 : 0) + (/natural|neural|premium|enhanced/i.test(v.name) ? 4 : 0) + (/google|online/i.test(v.name) ? 1 : 0) - list.indexOf(v) * .01; };
     return list.slice().sort((a, b) => score(b) - score(a))[0] || null;
   }
 
