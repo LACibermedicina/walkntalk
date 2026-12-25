@@ -878,7 +878,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     b.innerHTML = u ? `<span class="avatar-i" style="width:34px;height:34px;font-size:15px">${esc((u.name || u.email || '?').trim()[0].toUpperCase())}</span>` : icon('user');
     b.setAttribute('aria-label', u ? `Conta de ${u.name}` : 'Conta e ajustes');
   }
-  function openAccount() { renderAccount(); const d = $('#dlg-acc'); if (!d.open) d.showModal(); $('#acc-title').focus(); }
+  function openAccount(err = '') { renderAccount(err); const d = $('#dlg-acc'); if (!d.open) d.showModal(); $('#acc-title').focus(); }
   function renderAccount(err = '') {
     const be = Engine.env.backend, u = Store.user, body = $('#acc-body'); if (!body) return;
     const goSet = `<button class="btn" data-act="go-ajustes">${icon('gear')}Ajustes do app</button>`;
@@ -890,9 +890,10 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
         ${u.termsOk ? '' : `<div class="banner warn" role="note">${icon('shield')}<span>O termo de uso ${u.terms ? 'mudou' : 'ainda não foi aceito'}. Ele é necessário para a voz ao vivo e a sala de vídeo. <button class="linkish" data-act="terms-open" data-m="accept">Ler e aceitar</button></span></div>`}
         <p class="small muted">Seu progresso é sincronizado com a conta e aparece em qualquer aparelho.${u.turmas?.length ? ` Turma: <b>${u.turmas.map(esc).join(', ')}</b>.` : ''}</p>
         <form class="row" data-form="acc-turma"><input type="text" id="acc-code" placeholder="Código da turma" autocomplete="off" style="flex:1;min-width:0" aria-label="Código da turma"><button class="btn" type="submit">Entrar na turma</button></form>
-        <details class="acc-pw" ${u.mustChange ? 'open' : ''}><summary>Trocar senha${u.mustChange ? ' (sua senha é temporária)' : ''}</summary>
+        ${u.providers?.length ? `<p class="small muted">Você entra com ${u.providers.map(x => x === 'google' ? 'Google' : 'Apple').join(' e ')}.${u.hasPassword ? ' Também pode usar e-mail e senha.' : ''}</p>` : ''}
+        <details class="acc-pw" ${u.mustChange ? 'open' : ''}><summary>${u.hasPassword === false ? 'Criar senha (para entrar também com e-mail)' : 'Trocar senha'}${u.mustChange ? ' (sua senha é temporária)' : ''}</summary>
           <form class="form" data-form="acc-pass" style="margin-top:10px">
-            <div class="field"><label for="acc-cur">Senha atual</label><input type="password" id="acc-cur" autocomplete="current-password" required></div>
+            ${u.hasPassword === false ? '' : `<div class="field"><label for="acc-cur">Senha atual</label><input type="password" id="acc-cur" autocomplete="current-password" required></div>`}
             <div class="field"><label for="acc-new">Nova senha</label><input type="password" id="acc-new" autocomplete="new-password" required minlength="8"><span class="hint">Pelo menos 8 caracteres.</span></div>
             <button class="b3d sm" type="submit">Salvar nova senha</button>
           </form></details>
@@ -906,7 +907,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
           <div class="row"><a class="btn sm" href="${AgoraLink.base()}/api/me/export" download>${icon('upload')}Baixar meus dados</a></div>
           <details><summary class="small" style="cursor:pointer;font-weight:650;color:var(--bad)">Excluir minha conta</summary>
             <form class="form" data-form="acc-del" style="margin-top:10px"><p class="small muted">Apaga conta, progresso, mensagens no chat e registros de uso. Não dá para desfazer. O progresso continua neste aparelho até você zerar em Ajustes.</p>
-              <div class="field"><label for="acc-delpw">Confirme com sua senha</label><input type="password" id="acc-delpw" autocomplete="current-password" required></div>
+              ${u.hasPassword === false ? `<div class="field"><label for="acc-delpw">Digite EXCLUIR para confirmar</label><input type="text" id="acc-delpw" autocomplete="off" required></div>` : `<div class="field"><label for="acc-delpw">Confirme com sua senha</label><input type="password" id="acc-delpw" autocomplete="current-password" required></div>`}
               <button class="btn" type="submit" style="color:var(--bad)">Excluir definitivamente</button></form></details>
         </div>
         <div class="form-err" id="acc-err" role="alert">${esc(err)}</div>
@@ -918,6 +919,7 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     body.innerHTML = `<div class="stack">
       <div class="seg" role="tablist" aria-label="Entrar ou criar conta"><button role="tab" aria-pressed="${accTab === 'login'}" aria-selected="${accTab === 'login'}" data-act="acc-tab" data-t="login">Entrar</button>${reg !== 'closed' ? `<button role="tab" aria-pressed="${accTab === 'reg'}" aria-selected="${accTab === 'reg'}" data-act="acc-tab" data-t="reg">Criar conta</button>` : ''}</div>
       <p class="small muted">${accTab === 'login' ? 'Com a conta, seu progresso fica salvo no servidor e o professor acompanha sua turma.' : reg === 'code' ? 'Peça o código da turma ao seu professor.' : 'O código da turma é opcional.'}${be.guestAccess ? ' Você também pode continuar sem conta.' : ''}</p>
+      ${be.oauth?.google || be.oauth?.apple ? `<div class="oauth">${be.oauth.google ? `<button class="btn oauth-g" data-act="oauth-go" data-p="google">${icon('google')}${accTab === 'reg' ? 'Criar conta com Google' : 'Entrar com Google'}</button>` : ''}${be.oauth.apple ? `<button class="btn oauth-a" data-act="oauth-go" data-p="apple">${icon('apple')}${accTab === 'reg' ? 'Criar conta com Apple' : 'Entrar com Apple'}</button>` : ''}${accTab === 'reg' ? '<span class="hint">Para criar a conta com Google ou Apple, preencha o código da turma (se tiver) e marque o aceite do termo abaixo.</span>' : ''}</div><div class="or"><span>ou com e-mail e senha</span></div>` : ''}
       <form class="form" data-form="${accTab === 'login' ? 'acc-login' : 'acc-reg'}">
         ${accTab === 'reg' ? `<div class="field"><label for="acc-name">Nome</label><input type="text" id="acc-name" autocomplete="name" required maxlength="60"></div>` : ''}
         <div class="field"><label for="acc-email">E-mail</label><input type="text" inputmode="email" id="acc-email" autocomplete="email" required></div>
@@ -937,8 +939,8 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
       let r;
       if (kind === 'acc-login') r = await AgoraLink.call('POST', '/api/auth/login', { email: $('#acc-email').value, password: $('#acc-pass').value });
       else if (kind === 'acc-reg') r = await AgoraLink.call('POST', '/api/auth/register', { name: $('#acc-name').value, email: $('#acc-email').value, password: $('#acc-pass').value, turma: $('#acc-turma').value, acceptTerms: !!$('#acc-terms')?.checked });
-      else if (kind === 'acc-del') { await AgoraLink.call('DELETE', '/api/me', { password: $('#acc-delpw').value }); Store.user = null; Engine.env.backend.user = null; tasks = []; renderAccBtn(); renderAccount(); refreshEnv(); toast('Conta excluída. Seus dados foram apagados do servidor.'); if (view === 'hoje') { render('hoje'); mountAvatar(); } return; }
-      else if (kind === 'acc-pass') { r = await AgoraLink.call('PATCH', '/api/me', { currentPassword: $('#acc-cur').value, password: $('#acc-new').value }); toast('Senha alterada'); }
+      else if (kind === 'acc-del') { await AgoraLink.call('DELETE', '/api/me', Store.user?.hasPassword === false ? { confirm: $('#acc-delpw').value } : { password: $('#acc-delpw').value }); Store.user = null; Engine.env.backend.user = null; tasks = []; renderAccBtn(); renderAccount(); refreshEnv(); toast('Conta excluída. Seus dados foram apagados do servidor.'); if (view === 'hoje') { render('hoje'); mountAvatar(); } return; }
+      else if (kind === 'acc-pass') { r = await AgoraLink.call('PATCH', '/api/me', { currentPassword: $('#acc-cur')?.value || '', password: $('#acc-new').value }); toast('Senha alterada'); }
       else if (kind === 'acc-turma') { r = await AgoraLink.call('POST', '/api/me/turma', { code: $('#acc-code').value }); toast(`Você entrou na turma ${r.turma.name}`); }
       Store.user = r.user; Engine.env.backend.user = r.user;
       if (Store.user.turmas?.length && !S.turma) S.turma = Store.user.turmas[0];
@@ -1348,6 +1350,12 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     'help': el => { const h = HELP[el.dataset.k]; if (h) Help.open(el, h[0], h[1]); },
     'account': () => { closeDialogs(); openAccount(); },
     'acc-tab': el => { accTab = el.dataset.t; renderAccount(); },
+    'oauth-go': el => {
+      const reg = accTab === 'reg';
+      if (reg && !$('#acc-terms')?.checked) { renderAccount('Marque o aceite do termo de uso para criar a conta.'); $('#acc-terms')?.focus(); return; }
+      const q = new URLSearchParams({ terms: reg ? '1' : '0', turma: ($('#acc-turma')?.value || S.turma || '').trim() });
+      save(); location.href = `${AgoraLink.base()}/api/auth/oauth/${el.dataset.p}/start?${q}`;
+    },
     'acc-logout': async () => { try { await AgoraLink.call('POST', '/api/auth/logout'); } catch (e) { } Store.user = null; if (Engine.env.backend) Engine.env.backend.user = null; tasks = []; renderAccBtn(); renderAccount(); refreshEnv(); if (view === 'hoje') { render('hoje'); mountAvatar(); } if (view === 'estudio' && S.studioTab === 'live') { leaveRoom(); joinRoom(); } toast('Você saiu da conta. O progresso continua neste aparelho.'); },
     'go-ajustes': () => { closeDialogs(); go('ajustes'); },
     'voice-auto': () => { delete S.voices[S.lang]; if (S.pitch) delete S.pitch[S.lang]; save(); render('ajustes'); say(LG().greet, { py: LG().greetPy }); },
@@ -1437,11 +1445,16 @@ Responda APENAS com JSON: {"resumo":"1 frase em português","acertos":["até 3, 
     const saved = Store.load(); if (saved) S = merge(DEF(), saved);
     L(); todayFlags();
     $('#kbd-k').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+    const oh = /(^|&)(login|erro)=/.test(location.hash.slice(1)) ? new URLSearchParams(location.hash.slice(1)) : null;
+    if (oh) history.replaceState(null, '', location.pathname + location.search);
     bind(); applyAll(); route(); booted = true;
     if (!S.onboarded) openOnb();
     requestAnimationFrame(() => ensureAvatar());
-    if (!Engine.env.artifact) AgoraLink.config().then(c => {
-      if (!c) return; Engine.env.backend = c; Store.user = c.user || null; renderAccBtn(); refreshEnv();
+    if (!Engine.env.artifact) AgoraLink.config().then(async c => {
+      if (!c) return; Engine.env.backend = c; Store.user = c.user || null;
+      if (oh?.get('login')) { try { const r = await AgoraLink.call('POST', '/api/auth/oauth/claim', { code: oh.get('login') }); Store.user = r.user; c.user = r.user; toast(`Olá, ${(r.user.name || '').split(' ')[0]}! Você entrou na sua conta.`); } catch (e) { toast(e.message); } }
+      else if (oh?.get('erro')) { const msg = oh.get('erro'); if (/termo|turma/i.test(msg)) accTab = 'reg'; openAccount(msg); }
+      renderAccBtn(); refreshEnv();
       if (Store.user) { if (Store.user.turmas?.length && !S.turma) S.turma = Store.user.turmas[0]; Store.pull(); }
       loadSchoolContent().then(loadTasks);
       if (['hoje', 'rota', 'laboratorio', 'estudio'].includes(view)) { render(view); mountAvatar(); }

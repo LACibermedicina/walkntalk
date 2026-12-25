@@ -111,7 +111,9 @@ function shell(content) {
 function loginView(err = '') {
   $('#root').innerHTML = `<main><form class="card login grid" id="login"><div class="row"><img src="${BASE}/icons/icon-192.png" alt="" width="44" height="44" style="border-radius:12px"><div><h1>Walk n' Talk</h1><p class="muted small" style="margin:0">Painel de administração e professores</p></div></div>
     <label>E-mail<input type="email" id="em" autocomplete="email" required></label><label>Senha<input type="password" id="pw" autocomplete="current-password" required></label>
-    <div class="err" role="alert">${esc(err)}</div><button class="btn pri" type="submit">Entrar</button><a class="small muted" href="${BASE}/">Voltar ao app</a></form></main>`;
+    <div class="err" role="alert">${esc(err)}</div><button class="btn pri" type="submit">Entrar</button>
+    ${oauthOn.google || oauthOn.apple ? `<div class="small muted" style="text-align:center">ou</div>${oauthOn.google ? `<a class="btn" style="justify-content:center" href="${BASE}/api/auth/oauth/google/start?next=admin">Entrar com Google</a>` : ''}${oauthOn.apple ? `<a class="btn" style="justify-content:center;background:#000;color:#fff;border-color:#000" href="${BASE}/api/auth/oauth/apple/start?next=admin">Entrar com Apple</a>` : ''}` : ''}
+    <a class="small muted" href="${BASE}/">Voltar ao app</a></form></main>`;
   $('#em').focus();
 }
 
@@ -125,7 +127,7 @@ V.painel = async () => {
     <div class="bars" role="img" aria-label="Uso diário">${s.days.length ? s.days.map(d => `<i style="height:${d.ai / mx * 100}%" title="${d.day}: ${d.ai} IA"></i><i class="v" style="height:${d.voiceMin / mx * 100}%" title="${d.day}: ${d.voiceMin} min de voz"></i>`).join('') : '<span class="muted small">Sem uso registrado ainda.</span>'}</div></section>
   <section class="card"><h2>Integrações</h2>${intRows(s.integrations)}<p class="small muted">As chaves ficam no arquivo .env do servidor. Conteúdo próprio da escola: ${s.customStages} etapa(s).</p></section></div>`;
 };
-const intRows = i => `<div>${[['IA (Claude)', i.ai, i.aiModel + ' · voz ' + i.voiceModel], ['Agora (voz e vídeo)', i.agora, i.customerAuth ? 'REST por Customer ID' : 'REST por token do certificado'], ['Azure Speech (vozes nativas)', i.azure, i.azure ? 'ativo' : 'usando presets da Agora']].map(([n, on, d]) => `<div class="sw"><span><b>${n}</b><br><span class="small muted">${esc(d)}</span></span><span class="chip ${on ? 'ok' : 'bad'}">${on ? 'configurado' : 'não configurado'}</span></div>`).join('')}</div>`;
+const intRows = i => `<div>${[['IA (Claude)', i.ai, i.aiModel + ' · voz ' + i.voiceModel], ['Agora (voz e vídeo)', i.agora, i.customerAuth ? 'REST por Customer ID' : 'REST por token do certificado'], ['Azure Speech (vozes nativas)', i.azure, i.azure ? 'ativo' : 'usando presets da Agora'], ['Entrar com Google', i.google, i.google ? 'botão ativo no app e no painel' : 'GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET'], ['Entrar com Apple', i.apple, i.apple ? 'botão ativo no app e no painel' : 'APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID e APPLE_PRIVATE_KEY']].map(([n, on, d]) => `<div class="sw"><span><b>${n}</b><br><span class="small muted">${esc(d)}</span></span><span class="chip ${on ? 'ok' : 'bad'}">${on ? 'configurado' : 'não configurado'}</span></div>`).join('')}</div>`;
 
 V.usuarios = async () => {
   const [{ users }, { turmas }] = await Promise.all([api('GET', '/api/admin/users?q=' + encodeURIComponent(cache.q || '')), api('GET', '/api/admin/turmas')]); cache.turmas = turmas;
@@ -246,7 +248,7 @@ V.integracoes = async () => {
 V.conta = async () => `<div class="head"><div><h1>Minha conta</h1><p>${me.mustChange ? 'Você entrou com uma senha temporária. Troque-a agora.' : 'Seus dados de acesso ao Walk n\' Talk.'}</p></div></div>
   <div class="grid g2"><form class="card grid" id="myacc"><h2>Dados</h2><label>Nome<input type="text" id="ma-name" value="${esc(me.name)}" maxlength="60" required></label>
     ${me.role === 'admin' ? `<label>E-mail de acesso<input type="email" id="ma-email" value="${esc(me.email)}" required></label>` : `<p class="small muted">E-mail: ${esc(me.email)}</p>`}<div><button class="btn pri" type="submit">Salvar dados</button></div></form>
-  <form class="card grid" id="mypass"><h2>Trocar senha</h2><label>Senha atual<input type="password" id="mp-cur" autocomplete="current-password" required></label><label>Nova senha<input type="password" id="mp-new" autocomplete="new-password" minlength="8" required></label>
+  <form class="card grid" id="mypass"><h2>${me.hasPassword ? 'Trocar senha' : 'Criar senha'}</h2>${me.providers?.length ? `<p class="small muted" style="margin:0">Conta ligada a: ${me.providers.map(x => x === 'google' ? 'Google' : 'Apple').join(' e ')}.${me.hasPassword ? '' : ' Crie uma senha para entrar também com e-mail.'}</p>` : ''}${me.hasPassword ? `<label>Senha atual<input type="password" id="mp-cur" autocomplete="current-password" required></label>` : ''}<label>Nova senha<input type="password" id="mp-new" autocomplete="new-password" minlength="8" required></label>
     <div class="err" id="mp-err" role="alert"></div><div><button class="btn pri" type="submit">Salvar nova senha</button></div></form></div>`;
 
 // ---------------------------------------------------------------- navegação e ações
@@ -306,7 +308,7 @@ document.addEventListener('submit', async e => {
   try {
     if (f.id === 'login') { const r = await api('POST', '/api/auth/login', { email: $('#em').value, password: $('#pw').value }); me = r.user; if (me.role === 'aluno') { loginView('Esta conta é de aluno. Use o app.'); return; } if (me.mustChange) location.hash = 'conta'; go(); }
     if (f.id === 'myacc') { let r = await api('PATCH', '/api/me', { name: $('#ma-name').value }); if ($('#ma-email') && $('#ma-email').value.trim().toLowerCase() !== me.email) r = await api('PATCH', '/api/admin/users/' + me.id, { email: $('#ma-email').value }); me = r.user; toast('Dados salvos'); go(); }
-    if (f.id === 'mypass') { $('#mp-err').textContent = ''; try { const r = await api('PATCH', '/api/me', { currentPassword: $('#mp-cur').value, password: $('#mp-new').value }); me = r.user; f.reset(); toast('Senha alterada'); go(); } catch (err) { $('#mp-err').textContent = err.message; } }
+    if (f.id === 'mypass') { $('#mp-err').textContent = ''; try { const r = await api('PATCH', '/api/me', { currentPassword: $('#mp-cur')?.value || '', password: $('#mp-new').value }); me = r.user; f.reset(); toast('Senha alterada'); go(); } catch (err) { $('#mp-err').textContent = err.message; } }
     if (f.id === 'search') { cache.q = $('#q').value; go(); }
     if (f.id === 'newuser') { const r = await api('POST', '/api/admin/users', { name: $('#nu-name').value, email: $('#nu-email').value, role: $('#nu-role').value, turmas: $('#nu-turma').value ? [$('#nu-turma').value] : [] }); $('#nu-out').innerHTML = `<p>Conta criada para <b>${esc(r.user.email)}</b>. Senha temporária: <span class="pw">${esc(r.tempPassword)}</span></p>`; f.reset(); }
     if (f.id === 'newtask') {
@@ -318,7 +320,17 @@ document.addEventListener('submit', async e => {
   } catch (err) { if (f.id === 'login') loginView(err.message); else toast(err.message); }
 });
 addEventListener('hashchange', () => me && go());
-api('GET', '/api/auth/me').then(r => { me = r.user; if (!me) return loginView(); if (me.role === 'aluno') return loginView('Esta conta é de aluno. Use o app.'); go(); }).catch(() => loginView('Servidor indisponível.'));
+let oauthOn = {};
+(async () => {
+  try { oauthOn = (await api('GET', '/api/config')).oauth || {}; } catch (e) { }
+  const h = new URLSearchParams(location.hash.slice(1)); let err = '';
+  if (h.get('login') || h.get('erro')) {
+    history.replaceState(null, '', location.pathname);
+    if (h.get('login')) { try { await api('POST', '/api/auth/oauth/claim', { code: h.get('login') }); } catch (e) { err = e.message; } } else err = h.get('erro');
+  }
+  try { const r = await api('GET', '/api/auth/me'); me = r.user; } catch (e) { return loginView('Servidor indisponível.'); }
+  if (!me) return loginView(err); if (me.role === 'aluno') return loginView('Esta conta é de aluno. Use o app.'); go();
+})();
 }
 </script>
 </body>

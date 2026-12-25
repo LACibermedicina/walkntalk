@@ -2,7 +2,16 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões em [SemVer](https://semver.org/lang/pt-BR/).
 
-## [0.4.3] - 2026-12-06
+## [0.5.0] - 2026-12-25
+
+### Adicionado
+- **Entrar com Google ou Apple** no app (Entrar e Criar conta) e no painel `/admin`. OpenID Connect sem dependências: Google com PKCE e nonce; Apple com `form_post` e `client_secret` JWT ES256 assinado com a chave .p8.
+- A conta é achada pelo vínculo com o provedor ou pelo e-mail verificado (contas existentes ganham o vínculo); contas novas seguem as regras de cadastro (aberto, com código de turma ou fechado) e exigem o aceite do termo de uso.
+- Depois do provedor, o servidor devolve um código de uso único (2 minutos) que o app troca pela sessão, o que também funciona no app instalado (PWA).
+- Contas criadas com Google ou Apple não têm senha: podem criar uma em Minha conta e excluem a conta digitando EXCLUIR.
+- Integrações e backup, no painel, mostra se Google e Apple estão configurados.
+
+ - 2026-12-06
 
 ### Alterado
 - **Prof. Fábio usa a voz Aaron (en-US)** sempre que o aparelho a tiver (Mac, iPhone e iPad), com o tom 0,8. Nos outros aparelhos, continua a voz masculina mais grave disponível.

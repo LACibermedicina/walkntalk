@@ -74,6 +74,7 @@ criar_ambiente() { # ambiente pasta porta prefixo cookie
 AMBIENTE=$amb
 PORT=$porta
 PUBLIC_BASE=$base
+PUBLIC_URL=https://$DOMINIO$base
 COOKIE_NAME=$cookie
 ALLOWED_ORIGINS=https://$DOMINIO
 MAX_SESSION_MIN=15

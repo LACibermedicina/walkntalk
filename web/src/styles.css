@@ -513,3 +513,12 @@ body.simple .route{grid-template-columns:minmax(0,1fr)}
 .acc-sec{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
 .acc-sec h3{font-size:15px;display:flex;align-items:center;gap:8px}
 .banner.warn{border-color:color-mix(in oklab,var(--warn) 40%,var(--line))}
+
+/* 0.5.0 · entrar com Google ou Apple */
+.oauth{display:grid;gap:8px}
+.oauth .btn{justify-content:center;min-height:46px;font-weight:650;gap:10px}
+.oauth .btn svg{width:20px;height:20px}
+.oauth-g{background:#fff;color:#1f1f1f;border:1px solid #dadce0}
+.oauth-a{background:#000;color:#fff;border:1px solid #000}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:4px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}

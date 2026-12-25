@@ -68,6 +68,12 @@ tail -f /var/log/walkntalk-atualizar.log
 docker logs -f walkntalk-producao-app-1
 ```
 
+**Entrar com Google ou Apple (opcional):** os botões aparecem no app e no painel quando as chaves estão em `.env.segredos` (veja `.env.example`). Depois de editar, rode `sudo walkntalk-atualizar --reiniciar`.
+
+- **Google** (gratuito): em console.cloud.google.com › APIs e serviços › Credenciais, crie um **ID do cliente OAuth** do tipo **Aplicativo da Web**. Em "URIs de redirecionamento autorizados", inclua `https://walkntalk.m3d.pro/api/auth/oauth/google/callback` e `https://walkntalk.m3d.pro/teste/api/auth/oauth/google/callback`. Na tela de consentimento, publique o app (senão só os usuários de teste entram). Copie o ID e a chave secreta para `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
+- **Apple** (exige o Apple Developer Program, US$ 99/ano): em developer.apple.com › Certificates, IDs & Profiles, (1) crie ou use um **App ID** com "Sign in with Apple" ativado; (2) crie um **Services ID** (ex.: `pro.m3d.walkntalk.web`), ative "Sign in with Apple", associe ao App ID e cadastre o domínio `walkntalk.m3d.pro` e as Return URLs `https://walkntalk.m3d.pro/api/auth/oauth/apple/callback` e `https://walkntalk.m3d.pro/teste/api/auth/oauth/apple/callback`; (3) em Keys, crie uma chave com "Sign in with Apple" e baixe o arquivo `.p8` (só pode ser baixado uma vez). Preencha `APPLE_CLIENT_ID` (o Services ID), `APPLE_TEAM_ID`, `APPLE_KEY_ID` e `APPLE_PRIVATE_KEY`. A Apple só aceita HTTPS, então o DNS e o certificado precisam estar no ar.
+- Quem já tem conta com o mesmo e-mail entra na conta existente. Quem não tem cria a conta pela aba **Criar conta**, marcando o aceite do termo (e o código da turma, quando o cadastro pede).
+
 **Dados e backup:** volumes Docker `walkntalk-producao_dados` e `walkntalk-teste_dados` (contas, turmas, tarefas, progresso, chat, configurações).
 
 - O servidor grava uma cópia por dia em `/data/backups/wnt-AAAA-MM-DD.json.gz` e mantém as últimas 14 (`BACKUP_KEEP`). No painel, **Integrações e backup** cria uma cópia na hora e baixa qualquer uma. Guarde cópias fora da VPS de tempos em tempos.

@@ -10,7 +10,19 @@ const path = require('path');
 const calls = [];
 const mock = http.createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
-    calls.push({ url: req.url, body: b ? JSON.parse(b) : null });
+    let parsed = null; try { parsed = b ? JSON.parse(b) : null; } catch (e) { parsed = Object.fromEntries(new URLSearchParams(b)); }
+    calls.push({ url: req.url, body: parsed });
+    if (req.url === '/google/token' || req.url === '/apple/token') {
+      // o "código" de teste já traz as declarações do id_token; o Apple confere o client_secret assinado
+      if (req.url === '/apple/token') {
+        const [h, pl, sig] = String(parsed.client_secret).split('.');
+        const ok = require('crypto').verify('sha256', Buffer.from(`${h}.${pl}`), { key: appleKey.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'));
+        const claims = JSON.parse(Buffer.from(pl, 'base64url'));
+        if (!ok || claims.iss !== 'TEAM123' || claims.sub !== 'pro.m3d.walkntalk.web') { res.statusCode = 400; return res.end('{"error":"invalid_client"}'); }
+      }
+      if (parsed.code === 'recusar') { res.statusCode = 400; return res.end('{"error":"invalid_grant"}'); }
+      return res.end(JSON.stringify({ id_token: `eyJhbGciOiJSUzI1NiJ9.${parsed.code}.assinatura` }));
+    }
     res.setHeader('Content-Type', 'application/json');
     if (req.url.includes('/join')) return res.end(JSON.stringify({ agent_id: 'AG1', status: 'RUNNING' }));
     if (req.url.includes('/leave')) return res.end('{}');
@@ -20,11 +32,12 @@ const mock = http.createServer((req, res) => {
   });
 });
 let base, srv, cookieA = '', cookieB = '';
+const appleKey = require('crypto').generateKeyPairSync('ec', { namedCurve: 'P-256' });
 const app = () => require('../server.js');
 const req = (method, p, data, cookie = '') => new Promise((ok, bad) => {
   const payload = data ? JSON.stringify(data) : '';
   const r = http.request(base + p, { method, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Cookie: cookie } }, res => {
-    let b = ''; res.on('data', c => b += c); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) { } ok({ status: res.statusCode, body: j, raw: b, cookie: (res.headers['set-cookie'] || [''])[0].split(';')[0] }); });
+    let b = ''; res.on('data', c => b += c); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) { } ok({ status: res.statusCode, body: j, raw: b, location: res.headers.location || '', cookie: (res.headers['set-cookie'] || [''])[0].split(';')[0] }); });
   });
   r.on('error', bad); if (payload) r.write(payload); r.end();
 });
@@ -32,7 +45,9 @@ const req = (method, p, data, cookie = '') => new Promise((ok, bad) => {
 test.before(async () => {
   await new Promise(r => mock.listen(0, '127.0.0.1', r));
   const mb = `http://127.0.0.1:${mock.address().port}`;
-  Object.assign(process.env, { DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wnt-')), AGORA_APP_ID: '0123456789abcdef0123456789abcdef', AGORA_APP_CERTIFICATE: 'fedcba9876543210fedcba9876543210', ANTHROPIC_API_KEY: 'sk-test', AGORA_API_BASE: mb, ANTHROPIC_BASE: mb, PUSH_HOSTS: `127.0.0.1:${mock.address().port}`, PUSH_ALLOW_HTTP: '1' });
+  Object.assign(process.env, { DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'wnt-')), AGORA_APP_ID: '0123456789abcdef0123456789abcdef', AGORA_APP_CERTIFICATE: 'fedcba9876543210fedcba9876543210', ANTHROPIC_API_KEY: 'sk-test', AGORA_API_BASE: mb, ANTHROPIC_BASE: mb, PUSH_HOSTS: `127.0.0.1:${mock.address().port}`, PUSH_ALLOW_HTTP: '1',
+    GOOGLE_CLIENT_ID: 'g-id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'g-secret', GOOGLE_TOKEN_URL: mb + '/google/token',
+    APPLE_CLIENT_ID: 'pro.m3d.walkntalk.web', APPLE_TEAM_ID: 'TEAM123', APPLE_KEY_ID: 'KEY123', APPLE_PRIVATE_KEY: appleKey.privateKey.export({ type: 'pkcs8', format: 'pem' }).replace(/\n/g, '\\n'), APPLE_TOKEN_URL: mb + '/apple/token' });
   const app = require('../server.js');
   app.auth.ensureAdmin('admin@escola.com', 'senha-admin-1');
   srv = http.createServer(app.handle); await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -199,4 +214,83 @@ test('LGPD: baixar e excluir os próprios dados', async () => {
 test('exclusão da turma apaga as tarefas dela', async () => {
   assert.equal((await req('DELETE', '/api/admin/turmas/ING-A1', null, cookieA)).status, 200);
   assert.equal((await req('GET', '/api/teacher/tasks', null, cookieA)).body.tasks.length, 0);
+});
+
+// ---------------------------------------------------------------- 0.5.0 · Google e Apple
+const b64j = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const form = (p, data) => new Promise((ok, bad) => {
+  const payload = new URLSearchParams(data).toString();
+  const r = http.request(base + p, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(payload), Origin: 'https://appleid.apple.com' } }, res => { res.resume(); res.on('end', () => ok({ status: res.statusCode, location: res.headers.location || '' })); });
+  r.on('error', bad); r.write(payload); r.end();
+});
+async function startFlow(prov, q = '') {
+  const r = await req('GET', `/api/auth/oauth/${prov}/start${q}`); assert.equal(r.status, 302);
+  return new URL(r.location);
+}
+const hashOf = loc => new URLSearchParams(new URL(loc, base).hash.slice(1));
+let cookieG = '';
+test('Google: configuração, PKCE e redirecionamento', async () => {
+  await req('PUT', '/api/admin/settings', { registration: 'open' }, cookieA);
+  assert.deepEqual((await req('GET', '/api/config')).body.oauth, { google: true, apple: true });
+  const u = await startFlow('google', '?terms=1');
+  assert.equal(u.hostname, 'accounts.google.com');
+  assert.equal(u.searchParams.get('client_id'), 'g-id.apps.googleusercontent.com');
+  assert.equal(u.searchParams.get('redirect_uri'), `${base}/api/auth/oauth/google/callback`);
+  assert.equal(u.searchParams.get('code_challenge_method'), 'S256'); assert.ok(u.searchParams.get('nonce'));
+});
+test('Google: conta nova exige o termo; com termo, cria sem senha e entra pelo código de uso único', async () => {
+  const claims = n => ({ iss: 'https://accounts.google.com', aud: 'g-id.apps.googleusercontent.com', exp: Math.floor(Date.now() / 1000) + 600, nonce: n, sub: 'g-111', email: 'Nova@Gmail.com', email_verified: true, name: 'Nova Pessoa' });
+  let u = await startFlow('google', '?terms=0');
+  let cb = await req('GET', `/api/auth/oauth/google/callback?state=${u.searchParams.get('state')}&code=${b64j(claims(u.searchParams.get('nonce')))}`);
+  assert.equal(cb.status, 303); assert.match(hashOf(cb.location).get('erro'), /termo/);
+  // nonce errado
+  u = await startFlow('google', '?terms=1');
+  cb = await req('GET', `/api/auth/oauth/google/callback?state=${u.searchParams.get('state')}&code=${b64j(claims('outro'))}`);
+  assert.match(hashOf(cb.location).get('erro'), /inválida/);
+  // estado desconhecido e cancelamento
+  assert.match(hashOf((await req('GET', '/api/auth/oauth/google/callback?state=xyz&code=a')).location).get('erro'), /expirou/);
+  assert.match(hashOf((await req('GET', '/api/auth/oauth/google/callback?state=xyz&error=access_denied')).location).get('erro'), /cancelado/);
+  // certo
+  u = await startFlow('google', '?terms=1');
+  cb = await req('GET', `/api/auth/oauth/google/callback?state=${u.searchParams.get('state')}&code=${b64j(claims(u.searchParams.get('nonce')))}`);
+  const code = hashOf(cb.location).get('login'); assert.ok(code); assert.equal(new URL(cb.location).pathname, '/');
+  const cl = await req('POST', '/api/auth/oauth/claim', { code }); assert.equal(cl.status, 200); cookieG = cl.cookie;
+  assert.equal(cl.body.user.email, 'nova@gmail.com'); assert.equal(cl.body.user.hasPassword, false); assert.deepEqual(cl.body.user.providers, ['google']); assert.equal(cl.body.user.termsOk, true);
+  assert.equal((await req('POST', '/api/auth/oauth/claim', { code })).status, 400); // uso único
+  // a mesma conta volta pelo vínculo, mesmo sem marcar o termo
+  u = await startFlow('google', '?terms=0');
+  cb = await req('GET', `/api/auth/oauth/google/callback?state=${u.searchParams.get('state')}&code=${b64j(claims(u.searchParams.get('nonce')))}`);
+  assert.ok(hashOf(cb.location).get('login'));
+  // sem senha: cria uma sem a senha atual; senha não serve para entrar antes disso
+  assert.equal((await req('POST', '/api/auth/login', { email: 'nova@gmail.com', password: 'qualquer-1' })).status, 401);
+  assert.equal((await req('PATCH', '/api/me', { password: 'senha-nova-123' }, cookieG)).body.user.hasPassword, true);
+  assert.equal((await req('POST', '/api/auth/login', { email: 'nova@gmail.com', password: 'senha-nova-123' })).status, 200);
+});
+test('Apple: form_post, client_secret assinado, nome no primeiro login e vínculo por e-mail', async () => {
+  const u = await startFlow('apple', '?terms=0&next=admin');
+  assert.equal(u.hostname, 'appleid.apple.com'); assert.equal(u.searchParams.get('response_mode'), 'form_post');
+  const claims = { iss: 'https://appleid.apple.com', aud: 'pro.m3d.walkntalk.web', exp: Math.floor(Date.now() / 1000) + 600, nonce: u.searchParams.get('nonce'), sub: 'apple-999', email: 'carlos@escola.com', email_verified: 'true' };
+  const cb = await form('/api/auth/oauth/apple/callback', { state: u.searchParams.get('state'), code: b64j(claims), user: JSON.stringify({ name: { firstName: 'Carlos', lastName: 'Souza' } }) });
+  assert.equal(cb.status, 303); assert.equal(new URL(cb.location).pathname, '/admin');
+  const cl = await req('POST', '/api/auth/oauth/claim', { code: hashOf(cb.location).get('login') });
+  assert.equal(cl.body.user.email, 'carlos@escola.com'); assert.deepEqual(cl.body.user.providers, ['apple']); assert.equal(cl.body.user.hasPassword, true);
+  assert.equal((await req('POST', '/api/auth/login', { email: 'carlos@escola.com', password: 'senha-carlos-1' })).status, 200);
+  // código recusado pelo provedor
+  const u2 = await startFlow('apple');
+  const bad = await form('/api/auth/oauth/apple/callback', { state: u2.searchParams.get('state'), code: 'recusar' });
+  assert.match(hashOf(bad.location).get('erro'), /recusou/);
+});
+test('cadastro fechado e exclusão de conta sem senha', async () => {
+  await req('PUT', '/api/admin/settings', { registration: 'closed' }, cookieA);
+  const u = await startFlow('google', '?terms=1');
+  const claims = { iss: 'accounts.google.com', aud: 'g-id.apps.googleusercontent.com', exp: Math.floor(Date.now() / 1000) + 600, nonce: u.searchParams.get('nonce'), sub: 'g-222', email: 'outra@gmail.com', email_verified: true };
+  const cb = await req('GET', `/api/auth/oauth/google/callback?state=${u.searchParams.get('state')}&code=${b64j(claims)}`);
+  assert.match(hashOf(cb.location).get('erro'), /fechado/);
+  await req('PUT', '/api/admin/settings', { registration: 'open' }, cookieA);
+  // conta só com Google
+  const u2 = await startFlow('google', '?terms=1');
+  const cb2 = await req('GET', `/api/auth/oauth/google/callback?state=${u2.searchParams.get('state')}&code=${b64j({ ...claims, nonce: u2.searchParams.get('nonce') })}`);
+  const ck = (await req('POST', '/api/auth/oauth/claim', { code: hashOf(cb2.location).get('login') })).cookie;
+  assert.equal((await req('DELETE', '/api/me', { confirm: 'nao' }, ck)).status, 403);
+  assert.equal((await req('DELETE', '/api/me', { confirm: 'excluir' }, ck)).status, 200);
 });

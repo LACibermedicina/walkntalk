@@ -24,6 +24,7 @@ const { Auth, ROLES, sessionCookie, publicUser, tempPassword, validEmail, validP
 const { LANG_KEYS, GOAL_KEYS, validStage } = require('./lib/catalog');
 const { Backups } = require('./lib/backup');
 const { Push } = require('./lib/push');
+const { OAuth } = require('./lib/oauth');
 const { DEFAULT_TERMS } = require('./lib/terms');
 const study = require('./lib/study');
 
@@ -55,6 +56,7 @@ const PUB = path.join(__dirname, 'public');
 const store = new Store(CFG.dataDir);
 const auth = new Auth(store);
 const backups = new Backups(store, { keep: CFG.backupKeep, version: VERSION });
+const oauth = new OAuth(E);
 const push = new Push(store, { subject: CFG.pushSubject, hosts: CFG.pushHosts, allowHttp: E.PUSH_ALLOW_HTTP === '1' });
 const S = () => store.db.settings;
 /** usuário público + estado do termo de uso e dos lembretes */
@@ -71,6 +73,15 @@ const ipOf = req => {
   if (PRIVATE.test(peer)) { const r = req.headers['x-real-ip'] || (req.headers['x-forwarded-for'] || '').split(',').pop().trim(); if (r) return r; }
   return peer || '?';
 };
+/** formulário x-www-form-urlencoded (retorno do Apple em form_post) */
+function formBody(req, max = 16 * 1024) {
+  return new Promise((ok, bad) => {
+    let n = 0; const chunks = [];
+    req.on('data', c => { n += c.length; if (n > max) { bad(fail(413, 'Conteúdo grande demais')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => ok(Object.fromEntries(new URLSearchParams(Buffer.concat(chunks).toString('utf8')))));
+    req.on('error', bad);
+  });
+}
 function body(req, max = 64 * 1024) {
   return new Promise((ok, bad) => {
     let n = 0; const chunks = [];
@@ -208,9 +219,41 @@ function publicConfig(req, u) {
   return {
     app: "Walk n' Talk", version: VERSION, ai: f.ai, agora: f.agora, voiceAgent: f.voiceAgent, chat: f.chat, azure: !!CFG.azureKey,
     maxSessionMin: CFG.maxSessionMin, registration: S().registration, guestAccess: S().guestAccess, announcement: S().announcement || '', live: S().live || {},
-    termsVersion: S().terms.version, pushKey: push.publicKey,
+    termsVersion: S().terms.version, pushKey: push.publicKey, oauth: oauth.enabled(),
     user: pub(u), remaining: { ai: Math.max(0, quota(u, 'ai') - store.usedToday(who, 'ai')), voiceMin: Math.max(0, Math.floor((quota(u, 'voice') - store.usedToday(who, 'voiceSec')) / 60)) }
   };
+}
+
+// ------------------------------------------------------------------ login social (Google / Apple)
+const loginCodes = new Map();
+setInterval(() => { const now = Date.now(); for (const [k, v] of loginCodes) if (v.exp < now) loginCodes.delete(k); }, 60e3).unref();
+/** endereço público do app (com /teste quando for o caso): PUBLIC_URL, ou o Host repassado pelo nginx */
+function publicUrl(req) {
+  if (E.PUBLIC_URL) return E.PUBLIC_URL.replace(/\/$/, '');
+  const proto = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? 'https' : 'http';
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost').split(',')[0].trim().replace(/[^A-Za-z0-9.:[\]-]/g, '');
+  return `${proto}://${host}${(E.PUBLIC_BASE || '').replace(/\/$/, '')}`;
+}
+function redirectBack(res, base, next, params) {
+  const h = new URLSearchParams(params).toString();
+  res.writeHead(303, { Location: `${base}${next === 'admin' ? '/admin' : '/'}#${h}`, 'Cache-Control': 'no-store' }); res.end();
+}
+/** acha a conta pelo vínculo (sub) ou pelo e-mail verificado; senão cria, seguindo as regras de cadastro e o termo */
+function oauthUser(info) {
+  const users = Object.values(store.db.users);
+  let u = users.find(x => x.oauth?.[info.provider] === info.sub);
+  if (!u && info.email && info.emailVerified) { u = auth.findByEmail(info.email); if (u) { u.oauth = { ...(u.oauth || {}), [info.provider]: info.sub }; store.save(); } }
+  if (u) { if (!u.active) throw fail(403, 'Esta conta está desativada. Fale com a escola.'); return u; }
+  const reg = S().registration, x = info.extra;
+  if (reg === 'closed') throw fail(403, 'O cadastro está fechado. Peça uma conta à escola.');
+  if (!info.email || !info.emailVerified) throw fail(400, 'O provedor não confirmou seu e-mail. Use o cadastro com senha.');
+  if (!x.terms) throw fail(400, 'Para criar a conta, marque o aceite do termo de uso em Criar conta e tente de novo.');
+  let code = x.turma;
+  if (code) { const t = store.db.turmas[code]; if (!t || !t.active) { if (reg === 'code') throw fail(400, 'Código de turma inválido'); code = ''; } }
+  if (reg === 'code' && !code) throw fail(400, 'Informe o código da sua turma em Criar conta e tente de novo.');
+  const nu = auth.createUser({ email: info.email, password: null, name: clean(info.name, 60) || info.email.split('@')[0], turmas: code ? [code] : [], oauth: { [info.provider]: info.sub } });
+  nu.terms = { v: S().terms.version, at: Date.now() }; store.save();
+  return nu;
 }
 
 /** apaga uma conta e tudo o que é dela: sessões, progresso, mensagens e registros de uso */
@@ -224,7 +267,7 @@ function removeUser(x) {
 
 // ------------------------------------------------------------------ rotas da API
 async function api(req, res, p, u) {
-  const ip = ipOf(req), M = req.method;
+  const ip = ipOf(req), M = req.method, url = new URL(req.url, "http://x");
   // ---- público
   if (p === '/api/config' && M === 'GET') return json(res, 200, publicConfig(req, u));
   if (p === '/api/content' && M === 'GET') return json(res, 200, { content: store.db.content });
@@ -249,6 +292,39 @@ async function api(req, res, p, u) {
     const b = await body(req); const lu = auth.login(b.email, b.password);
     if (!lu) throw fail(401, 'E-mail ou senha incorretos');
     const token = auth.startSession(lu.id); store.usage(null, 'logins');
+    return json(res, 200, { user: pub(lu) }, { 'Set-Cookie': sessionCookie(req, token, 30 * 86400) });
+  }
+  // entrar com Google ou Apple: start → provedor → callback → /#login=<código de uso único> → claim (cookie no contexto do app)
+  let om = p.match(/^\/api\/auth\/oauth\/(google|apple)\/(start|callback)$/);
+  if (om) {
+    const [, prov, step] = om, base = publicUrl(req), redirectUri = `${base}/api/auth/oauth/${prov}/callback`;
+    if (step === 'start' && M === 'GET') {
+      if (limited('oauth:' + ip, 30, 600e3)) throw fail(429, 'Muitas tentativas. Aguarde alguns minutos.');
+      const q = url.searchParams, extra = { terms: q.get('terms') === '1', turma: String(q.get('turma') || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24), next: q.get('next') === 'admin' ? 'admin' : 'app' };
+      let to; try { to = oauth.start(prov, redirectUri, extra); } catch (e) { return redirectBack(res, base, 'app', { erro: e.message }); }
+      res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); return res.end();
+    }
+    if (step === 'callback' && (M === 'GET' || M === 'POST')) {
+      const q = M === 'POST' ? await formBody(req) : Object.fromEntries(url.searchParams);
+      const next = oauth.pending.get(q.state || '')?.extra?.next || 'app';
+      if (q.error) { oauth.pending.delete(q.state || ''); return redirectBack(res, base, next, { erro: q.error === 'access_denied' || q.error === 'user_cancelled_authorize' ? 'Login cancelado.' : 'O provedor recusou o login.' }); }
+      try {
+        const info = await oauth.finish(prov, q);
+        const lu = oauthUser(info);
+        const code = crypto.randomBytes(24).toString('base64url');
+        loginCodes.set(code, { uid: lu.id, exp: Date.now() + 120e3 });
+        store.usage(null, 'logins');
+        return redirectBack(res, base, info.extra.next, { login: code });
+      } catch (e) { return redirectBack(res, base, next, { erro: e.message }); }
+    }
+  }
+  if (p === '/api/auth/oauth/claim' && M === 'POST') {
+    if (limited('claim:' + ip, 20, 600e3)) throw fail(429, 'Muitas tentativas. Aguarde alguns minutos.');
+    const b = await body(req); const c = loginCodes.get(String(b.code || ''));
+    loginCodes.delete(String(b.code || ''));
+    if (!c || c.exp < Date.now()) throw fail(400, 'O login expirou. Tente de novo.');
+    const lu = store.db.users[c.uid]; if (!lu || !lu.active) throw fail(403, 'Conta desativada');
+    const token = auth.startSession(lu.id);
     return json(res, 200, { user: pub(lu) }, { 'Set-Cookie': sessionCookie(req, token, 30 * 86400) });
   }
   if (p === '/api/auth/logout' && M === 'POST') { auth.endSession(req); return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) }); }
@@ -276,7 +352,7 @@ async function api(req, res, p, u) {
     need(u); const b = await body(req);
     if (b.name) u.name = clean(b.name, 60);
     if (b.password) {
-      if (!auth.login(u.email, b.currentPassword || '')) throw fail(403, 'Senha atual incorreta');
+      if (u.pass && !auth.login(u.email, b.currentPassword || '')) throw fail(403, 'Senha atual incorreta');
       if (!validPassword(b.password)) throw fail(400, 'A nova senha precisa ter pelo menos 8 caracteres');
       u.pass = hashPassword(b.password); delete u.mustChange;
     }
@@ -286,7 +362,7 @@ async function api(req, res, p, u) {
   if (p === '/api/me' && M === 'DELETE') {
     need(u); const b = await body(req);
     if (limited('del:' + u.id, 5, 600e3)) throw fail(429, 'Muitas tentativas. Aguarde alguns minutos.');
-    if (!auth.login(u.email, b.password || '')) throw fail(403, 'Senha incorreta');
+    if (u.pass ? !auth.login(u.email, b.password || '') : String(b.confirm || '').trim().toUpperCase() !== 'EXCLUIR') throw fail(403, u.pass ? 'Senha incorreta' : 'Digite EXCLUIR para confirmar');
     if (u.role === 'admin' && !Object.values(store.db.users).some(x => x.role === 'admin' && x.active && x.id !== u.id)) throw fail(400, 'Você é o único administrador. Promova outra pessoa antes de excluir sua conta.');
     removeUser(u);
     return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookie(req, '', 0) });
@@ -477,7 +553,7 @@ async function admin(req, res, p, me) {
       active7d: users.filter(u => now - (u.lastSeen || 0) < 7 * 864e5).length, turmas: Object.keys(db.turmas).length,
       customStages: Object.values(db.content).reduce((a, g) => a + Object.values(g).reduce((b, x) => b + x.length, 0), 0),
       liveCalls: sessions.size, days, tasks: Object.keys(db.tasks).length, lastBackup: backups.list()[0] || null,
-      integrations: { ai: aiOn, agora: agoraOn, azure: !!CFG.azureKey, aiModel: CFG.aiModel, voiceModel: CFG.voiceModel, customerAuth: !!CFG.customerId }
+      integrations: { ai: aiOn, agora: agoraOn, azure: !!CFG.azureKey, aiModel: CFG.aiModel, voiceModel: CFG.voiceModel, customerAuth: !!CFG.customerId, google: oauth.enabled().google, apple: oauth.enabled().apple }
     });
   }
   // usuários
@@ -602,7 +678,7 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x'); const p = url.pathname;
   try {
     if (p.startsWith('/api/')) {
-      if (!originOk(req)) throw fail(403, 'Origem não permitida');
+      if (p !== '/api/auth/oauth/apple/callback' && !originOk(req)) throw fail(403, 'Origem não permitida');
       return await api(req, res, p, auth.user(req));
     }
     if (p === '/healthz') return json(res, 200, { ok: true, version: VERSION, commit: E.WNT_COMMIT || '' });
